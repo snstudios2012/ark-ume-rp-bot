@@ -1,0 +1,252 @@
+import type { SaveSlot } from '../db/saves';
+
+const IS_COMPONENTS_V2 = 1 << 15; // 32768
+
+export function buildSavesResponse(saves: SaveSlot[], responseType: 4 | 7 = 7) {
+  const slotMap = new Map<number, SaveSlot>();
+  for (const s of saves) {
+    slotMap.set(s.slot_number, s);
+  }
+
+  const slotLines: string[] = [];
+  const createButtons: Array<Record<string, unknown>> = [];
+  const switchOptions: Array<Record<string, unknown>> = [];
+  const renameButtons: Array<Record<string, unknown>> = [];
+  const deleteButtons: Array<Record<string, unknown>> = [];
+
+  for (let slot = 1; slot <= 3; slot++) {
+    const s = slotMap.get(slot);
+    if (s) {
+      const activeTag = s.is_active === 1 ? ' ✅ **(Active)**' : '';
+      slotLines.push(
+        `**Slot ${slot}:** *${s.name}*${activeTag}\n` +
+          `└ Coins: ${s.evo_coins.toLocaleString()} | Essence: ${s.primal_essence.toLocaleString()} | Streak: ${s.streak} 🔥`
+      );
+      switchOptions.push({
+        label: `Slot ${slot}: ${s.name}`,
+        value: s.save_id,
+        description: s.is_active === 1 ? 'Currently active' : 'Switch to this save',
+        default: s.is_active === 1,
+      });
+      renameButtons.push({
+        type: 2,
+        style: 2,
+        label: `Rename #${slot}`,
+        custom_id: `save:rename:${s.save_id}`,
+      });
+      deleteButtons.push({
+        type: 2,
+        style: 4,
+        label: `Delete #${slot}`,
+        custom_id: `save:del_ask:${s.save_id}`,
+      });
+    } else {
+      slotLines.push(`**Slot ${slot}:** *Empty*`);
+      createButtons.push({
+        type: 2,
+        style: 3, // Success
+        label: `Create Slot ${slot}`,
+        custom_id: `save:create:${slot}`,
+      });
+    }
+  }
+
+  const containerComponents: Array<Record<string, unknown>> = [
+    {
+      type: 10,
+      content: `## 💾 Save Slots (Max 3)\nManage your isolated survivor saves for this server.`,
+    },
+    {
+      type: 14,
+      divider: true,
+      spacing: 1,
+    },
+    {
+      type: 10,
+      content: slotLines.join('\n\n'),
+    },
+    {
+      type: 14,
+      divider: true,
+      spacing: 1,
+    },
+  ];
+
+  if (switchOptions.length > 0) {
+    containerComponents.push({
+      type: 1,
+      components: [
+        {
+          type: 3, // StringSelect
+          custom_id: 'save:switch_select',
+          placeholder: 'Select active save slot...',
+          options: switchOptions,
+        },
+      ],
+    });
+  }
+
+  if (createButtons.length > 0) {
+    containerComponents.push({
+      type: 1,
+      components: createButtons,
+    });
+  }
+
+  if (renameButtons.length > 0) {
+    containerComponents.push({
+      type: 1,
+      components: renameButtons,
+    });
+  }
+
+  if (deleteButtons.length > 0) {
+    containerComponents.push({
+      type: 1,
+      components: deleteButtons,
+    });
+  }
+
+  containerComponents.push({
+    type: 1,
+    components: [
+      {
+        type: 2,
+        style: 1,
+        label: '← Back to Dashboard',
+        custom_id: 'nav:dashboard',
+      },
+    ],
+  });
+
+  return {
+    type: responseType,
+    data: {
+      flags: IS_COMPONENTS_V2,
+      components: [
+        {
+          type: 17,
+          accent_color: 0x3498db,
+          components: containerComponents,
+        },
+      ],
+    },
+  };
+}
+
+export function buildDeleteConfirmResponse(save: SaveSlot) {
+  return {
+    type: 7,
+    data: {
+      flags: IS_COMPONENTS_V2,
+      components: [
+        {
+          type: 17,
+          accent_color: 0xe74c3c,
+          components: [
+            {
+              type: 10,
+              content:
+                `## ⚠️ Confirm Delete Save\n` +
+                `Are you sure you want to permanently delete **Slot ${save.slot_number} — ${save.name}**?\n` +
+                `This action cannot be undone.`,
+            },
+            {
+              type: 14,
+              divider: true,
+              spacing: 1,
+            },
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 4,
+                  label: `Yes, Delete "${save.name.slice(0, 20)}"`,
+                  custom_id: `save:del_confirm:${save.save_id}`,
+                },
+                {
+                  type: 2,
+                  style: 2,
+                  label: 'Cancel',
+                  custom_id: 'nav:saves',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+export function buildSaveNameModal(
+  customId: string,
+  title: string,
+  currentName = ''
+) {
+  return {
+    type: 9, // MODAL
+    data: {
+      custom_id: customId,
+      title,
+      components: [
+        {
+          type: 1,
+          components: [
+            {
+              type: 4, // TextInput
+              custom_id: 'save_name',
+              label: 'Save Slot Name',
+              style: 1, // Short
+              min_length: 1,
+              max_length: 32,
+              required: true,
+              value: currentName,
+              placeholder: 'e.g. Island Survivor',
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+export function buildAdminPlaceholderResponse() {
+  return {
+    type: 7,
+    data: {
+      flags: IS_COMPONENTS_V2,
+      components: [
+        {
+          type: 17,
+          accent_color: 0xe67e22,
+          components: [
+            {
+              type: 10,
+              content:
+                `## 🛡️ Server Admin Panel\n` +
+                `Server admin tools and custom **RP Admin Role** selection will be wired up here.`,
+            },
+            {
+              type: 14,
+              divider: true,
+              spacing: 1,
+            },
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 1,
+                  label: '← Back to Dashboard',
+                  custom_id: 'nav:dashboard',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  };
+}

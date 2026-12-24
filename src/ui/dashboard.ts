@@ -1,10 +1,45 @@
-import type { PlayerSave } from '../db/queries';
+import type { SaveSlot } from '../db/saves';
 
 const IS_COMPONENTS_V2 = 1 << 15; // 32768
 
-export function buildDashboardResponse(save: PlayerSave, username: string) {
+export function buildDashboardResponse(
+  save: SaveSlot,
+  username: string,
+  isAdmin: boolean,
+  responseType: 4 | 7 = 4
+) {
+  const row2Components: Array<Record<string, unknown>> = [
+    {
+      type: 2,
+      style: 2,
+      label: 'Shop',
+      custom_id: 'nav:shop',
+    },
+    {
+      type: 2,
+      style: 2,
+      label: 'Inventory',
+      custom_id: 'nav:inventory',
+    },
+    {
+      type: 2,
+      style: 2,
+      label: 'Saves',
+      custom_id: 'nav:saves',
+    },
+  ];
+
+  if (isAdmin) {
+    row2Components.push({
+      type: 2,
+      style: 4, // Danger/Admin accent
+      label: 'Admin',
+      custom_id: 'nav:admin',
+    });
+  }
+
   return {
-    type: 4, // CHANNEL_MESSAGE_WITH_SOURCE
+    type: responseType,
     data: {
       flags: IS_COMPONENTS_V2,
       components: [
@@ -24,10 +59,10 @@ export function buildDashboardResponse(save: PlayerSave, username: string) {
             {
               type: 10, // TextDisplay
               content: [
-                `**Active Save:** Slot ${save.slot_number} — *${save.slot_name}*`,
+                `**Active Save:** Slot ${save.slot_number} — *${save.name}*`,
                 `**Evo Coins:** ${save.evo_coins.toLocaleString()}`,
                 `**Primal Essence:** ${save.primal_essence.toLocaleString()}`,
-                `**Day Streak:** ${save.day_streak} 🔥`,
+                `**Day Streak:** ${save.streak} 🔥`,
               ].join('\n'),
             },
             {
@@ -39,14 +74,14 @@ export function buildDashboardResponse(save: PlayerSave, username: string) {
               type: 1, // ActionRow 1
               components: [
                 {
-                  type: 2, // Button
-                  style: 1, // Primary
+                  type: 2,
+                  style: 1,
                   label: 'Daily Roll',
                   custom_id: 'nav:daily_roll',
                 },
                 {
                   type: 2,
-                  style: 2, // Secondary
+                  style: 2,
                   label: 'Pursuits',
                   custom_id: 'nav:pursuits',
                 },
@@ -60,26 +95,7 @@ export function buildDashboardResponse(save: PlayerSave, username: string) {
             },
             {
               type: 1, // ActionRow 2
-              components: [
-                {
-                  type: 2,
-                  style: 2,
-                  label: 'Shop',
-                  custom_id: 'nav:shop',
-                },
-                {
-                  type: 2,
-                  style: 2,
-                  label: 'Inventory',
-                  custom_id: 'nav:inventory',
-                },
-                {
-                  type: 2,
-                  style: 2,
-                  label: 'Saves',
-                  custom_id: 'nav:saves',
-                },
-              ],
+              components: row2Components,
             },
           ],
         },
