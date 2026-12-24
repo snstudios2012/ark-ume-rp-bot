@@ -81,9 +81,22 @@ export function buildSelectorPageResponse(params: {
   const pageSize = 25;
   const totalPages = Math.max(1, Math.ceil(params.pool.length / pageSize));
   const safePage = Math.max(0, Math.min(params.page, totalPages - 1));
-  const slice = params.pool.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const startIdx = safePage * pageSize;
+  const slice = params.pool.slice(startIdx, startIdx + pageSize);
+  const rangeLabel =
+    params.pool.length > 0
+      ? `${startIdx + 1}–${startIdx + slice.length} of ${params.pool.length}`
+      : '0 of 0';
 
   const navButtons: Array<Record<string, unknown>> = [];
+  if (safePage > 1) {
+    navButtons.push({
+      type: 2,
+      style: 2,
+      label: '« First',
+      custom_id: `card:sel_page:${params.cardIndex}:0`,
+    });
+  }
   if (safePage > 0) {
     navButtons.push({
       type: 2,
@@ -98,6 +111,14 @@ export function buildSelectorPageResponse(params: {
       style: 2,
       label: 'Next →',
       custom_id: `card:sel_page:${params.cardIndex}:${safePage + 1}`,
+    });
+  }
+  if (safePage < totalPages - 2) {
+    navButtons.push({
+      type: 2,
+      style: 2,
+      label: 'Last »',
+      custom_id: `card:sel_page:${params.cardIndex}:${totalPages - 1}`,
     });
   }
   navButtons.push({
@@ -120,7 +141,7 @@ export function buildSelectorPageResponse(params: {
               type: 10,
               content:
                 `## 🎯 Select Reward — ${params.cardName}\n` +
-                `Page ${safePage + 1}/${totalPages} (${params.pool.length} options)`,
+                `Page ${safePage + 1}/${totalPages} • Showing **${rangeLabel}** options *(Discord limits dropdowns to 25 per page)*`,
             },
             {
               type: 14,
@@ -133,7 +154,7 @@ export function buildSelectorPageResponse(params: {
                 {
                   type: 3, // StringSelect
                   custom_id: `card:sel_pick:${params.cardIndex}:${safePage}`,
-                  placeholder: 'Choose your reward...',
+                  placeholder: `Choose reward (${rangeLabel})...`,
                   options: slice.map((o) => ({
                     label: o.label.slice(0, 100),
                     value: o.id,
