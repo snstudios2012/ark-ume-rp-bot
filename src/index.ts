@@ -60,6 +60,7 @@ import {
   getAllCards,
   getCardByName,
   getPoolOptionsForCategory,
+  getSubCategories,
   redeemNormalCard,
 } from './game/cards';
 import { calculateChibiPassives } from './game/chibi-passives';
@@ -98,6 +99,7 @@ import {
 } from './ui/admin-select';
 import {
   buildCardRedeemedResponse,
+  buildSelectorCategoryResponse,
   buildSelectorPageResponse,
 } from './ui/cards';
 import { buildDailyRollResponse } from './ui/daily-roll';
@@ -1002,6 +1004,17 @@ export default {
               card.reward_category,
               quality
             );
+            const subCats = getSubCategories(pool);
+            if (pool.length > 25 && subCats.length > 1) {
+              return jsonResponse(
+                buildSelectorCategoryResponse({
+                  cardName: card.card_name,
+                  cardIndex,
+                  subCategories: subCats,
+                  totalOptions: pool.length,
+                })
+              );
+            }
             return jsonResponse(
               buildSelectorPageResponse({
                 cardName: card.card_name,
@@ -1087,10 +1100,39 @@ export default {
           );
         }
 
+        if (customId.startsWith('card:sel_cat:')) {
+          const cardIndex = Number.parseInt(customId.split(':')[2] ?? '-1', 10);
+          const subCategory = interaction.data?.values?.[0] ?? 'ALL';
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const cards = await getInventoryCards(env.DB, save.save_id);
+          const invCard = cards[cardIndex];
+          if (!invCard) {
+            return ephemeralMessage('Card not found in your inventory.');
+          }
+          const card = getCardByName(invCard.card_name);
+          if (!card) {
+            return ephemeralMessage('Card definition not found.');
+          }
+          const quality = save.difficulty_value
+            ? calculateQuality(save.difficulty_value)
+            : 0;
+          const pool = getPoolOptionsForCategory(card.reward_category, quality);
+          return jsonResponse(
+            buildSelectorPageResponse({
+              cardName: card.card_name,
+              cardIndex,
+              pool,
+              page: 0,
+              subCategory,
+            })
+          );
+        }
+
         if (customId.startsWith('card:sel_page:')) {
           const parts = customId.split(':');
           const cardIndex = Number.parseInt(parts[2] ?? '-1', 10);
-          const page = Number.parseInt(parts[3] ?? '0', 10) || 0;
+          const subCategory = parts[3] ?? 'ALL';
+          const page = Number.parseInt(parts[4] ?? '0', 10) || 0;
           const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
           const cards = await getInventoryCards(env.DB, save.save_id);
           const invCard = cards[cardIndex];
@@ -1111,6 +1153,7 @@ export default {
               cardIndex,
               pool,
               page,
+              subCategory,
             })
           );
         }

@@ -46,6 +46,7 @@ export interface PoolOption {
   label: string;
   description: string;
   kind: 'reward' | 'tame' | 'chibi' | 'color';
+  subCategory?: string;
   code?: string;
   shatterEssence?: number;
 }
@@ -95,6 +96,22 @@ export function stitchRewardCode(
   return `cheat gfi ${path} ${qty} ${qVal} ${bpFlag}`;
 }
 
+function getAlphaBucket(label: string): string {
+  const ch = label.trim().charAt(0).toUpperCase();
+  if (ch >= 'A' && ch <= 'F') return 'A–F';
+  if (ch >= 'G' && ch <= 'M') return 'G–M';
+  if (ch >= 'N' && ch <= 'S') return 'N–S';
+  return 'T–Z';
+}
+
+export function getSubCategories(pool: PoolOption[]): string[] {
+  const seen = new Set<string>();
+  for (const item of pool) {
+    if (item.subCategory) seen.add(item.subCategory);
+  }
+  return [...seen];
+}
+
 export function getPoolOptionsForCategory(
   rewardCategory: string,
   quality: number
@@ -107,6 +124,7 @@ export function getPoolOptionsForCategory(
       label: t.name,
       description: `Tame License • Rarity ${t.rarity}`,
       kind: 'tame' as const,
+      subCategory: (t as { gameStage?: string }).gameStage ?? 'Other',
       shatterEssence: getTameShatterEssence(t.rarity),
     }));
   }
@@ -117,6 +135,7 @@ export function getPoolOptionsForCategory(
       label: c.chibi_name,
       description: `Chibi License • ${c.rarity}`,
       kind: 'chibi' as const,
+      subCategory: c.rarity,
       code: c.gficommand,
       shatterEssence: getChibiShatterEssence(c.rarity),
     }));
@@ -131,6 +150,7 @@ export function getPoolOptionsForCategory(
         label: `${colorName} (ID ${colorId})`,
         description: 'Recolor dino region command',
         kind: 'color' as const,
+        subCategory: getAlphaBucket(colorName),
         code: `cheat setTargetDinoColor 0 ${colorId}`,
       };
     });
@@ -144,6 +164,7 @@ export function getPoolOptionsForCategory(
         label: r.item_name,
         description: r.type || 'Saddle',
         kind: 'reward' as const,
+        subCategory: getAlphaBucket(r.item_name),
         code: stitchRewardCode(r, quality, false),
       }));
   }
@@ -160,6 +181,7 @@ export function getPoolOptionsForCategory(
         label: r.item_name,
         description: r.type || 'Blueprint',
         kind: 'reward' as const,
+        subCategory: r.type || 'Other',
         code: stitchRewardCode(r, quality, true),
       }));
   }
@@ -171,6 +193,7 @@ export function getPoolOptionsForCategory(
       label: r.item_name,
       description: r.type || cat,
       kind: 'reward' as const,
+      subCategory: cat === 'Skin' ? getAlphaBucket(r.item_name) : r.type || undefined,
       code: stitchRewardCode(r, quality, false),
     }));
 }
