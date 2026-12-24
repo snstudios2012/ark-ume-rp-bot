@@ -73,6 +73,14 @@ export function getRegularPursuits(): PursuitEntry[] {
   );
 }
 
+export function getRegularPursuitCategories(): string[] {
+  const seen = new Set<string>();
+  for (const p of getRegularPursuits()) {
+    if (p.category) seen.add(p.category);
+  }
+  return [...seen];
+}
+
 export function getRegularPursuitById(pursuitId: string): PursuitEntry | undefined {
   return getRegularPursuits().find((p) => p.pursuit_id === pursuitId);
 }

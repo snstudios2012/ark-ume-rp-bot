@@ -7,6 +7,7 @@ import {
   getGuildSettings,
   setGuildDailyResetTime,
 } from './db/guild-settings';
+import { getInventoryCards, getOwnedLicenseIds } from './db/inventory';
 import {
   completeStarterDraftRoll,
   getOwnedChibiIds,
@@ -31,6 +32,7 @@ import {
   switchActiveSave,
   updateStarterKit,
 } from './db/saves';
+import { purchaseShopItem } from './db/shop';
 import { addCodeVaultEntry, getActiveCodeVaultEntries } from './db/vault';
 import {
   isAdminCustomId,
@@ -43,11 +45,17 @@ import { getUtcDateKey, rollDailyDraftOptions } from './game/daily-draft';
 import {
   getMonthlyCalendarEntries,
   getRegularPursuitById,
+  getRegularPursuitCategories,
   getRegularPursuits,
   getTodaysDailyPursuit,
   getUtcWeekKey,
   getWeeklyPursuit,
 } from './game/pursuits';
+import {
+  getShopItemById,
+  getShopItemsByCurrency,
+  type ShopCurrency,
+} from './game/shop';
 import {
   getTameById,
   rollStarterDraftOptions,
@@ -63,6 +71,7 @@ import {
 import { buildDailyRollResponse } from './ui/daily-roll';
 import { buildDashboardResponse } from './ui/dashboard';
 import { EPHEMERAL_FLAG } from './ui/flags';
+import { buildInventoryResponse, type InventoryTab } from './ui/inventory';
 import {
   buildDifficultyModal,
   buildStarterDraftResponse,
@@ -77,6 +86,7 @@ import {
   buildPursuitsHubResponse,
   buildRegularPursuitsResponse,
 } from './ui/pursuits';
+import { buildShopResponse } from './ui/shop';
 import {
   buildAdminPlaceholderResponse,
   buildDailyResetModal,
@@ -637,14 +647,65 @@ export default {
           const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
           const completed = await getCompletedPursuitKeys(env.DB, save.save_id);
           return jsonResponse(
-            buildRegularPursuitsResponse(getRegularPursuits(), completed, page)
+            buildRegularPursuitsResponse(
+              getRegularPursuits(),
+              completed,
+              page,
+              undefined,
+              'active',
+              'ALL',
+              getRegularPursuitCategories()
+            )
+          );
+        }
+
+        if (customId.startsWith('pursuit:reg:')) {
+          const parts = customId.split(':');
+          const mode: 'active' | 'done' =
+            parts[2] === 'done' ? 'done' : 'active';
+          const category = parts[3] ?? 'ALL';
+          const page = Number.parseInt(parts[4] ?? '0', 10) || 0;
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const completed = await getCompletedPursuitKeys(env.DB, save.save_id);
+          return jsonResponse(
+            buildRegularPursuitsResponse(
+              getRegularPursuits(),
+              completed,
+              page,
+              undefined,
+              mode,
+              category,
+              getRegularPursuitCategories()
+            )
+          );
+        }
+
+        if (customId.startsWith('pursuit:reg_cat:')) {
+          const mode: 'active' | 'done' =
+            customId.split(':')[2] === 'done' ? 'done' : 'active';
+          const category = interaction.data?.values?.[0] ?? 'ALL';
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const completed = await getCompletedPursuitKeys(env.DB, save.save_id);
+          return jsonResponse(
+            buildRegularPursuitsResponse(
+              getRegularPursuits(),
+              completed,
+              0,
+              undefined,
+              mode,
+              category,
+              getRegularPursuitCategories()
+            )
           );
         }
 
         if (customId.startsWith('pursuit:reg_done:')) {
           const parts = customId.split(':');
           const pursuitId = parts[2] ?? '';
-          const page = Number.parseInt(parts[3] ?? '0', 10) || 0;
+          const mode: 'active' | 'done' =
+            parts[3] === 'done' ? 'done' : 'active';
+          const category = parts[4] ?? 'ALL';
+          const page = Number.parseInt(parts[5] ?? '0', 10) || 0;
           const pursuit = getRegularPursuitById(pursuitId);
           if (!pursuit) {
             return ephemeralMessage('Pursuit not found.');
@@ -660,8 +721,92 @@ export default {
               getRegularPursuits(),
               completed,
               page,
-              note
+              note,
+              mode,
+              category,
+              getRegularPursuitCategories()
             )
+          );
+        }
+
+        if (customId === 'nav:shop' || customId.startsWith('shop:tab:')) {
+          const parts = customId.split(':');
+          const currency: ShopCurrency =
+            parts[2] === 'primal_essence' ? 'primal_essence' : 'evo_coins';
+          const page = Number.parseInt(parts[3] ?? '0', 10) || 0;
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const chibiIds = await getOwnedChibiIds(env.DB, save.save_id);
+          const passives = calculateChibiPassives(
+            chibiIds,
+            save.streak_shields_used,
+            save.free_rerolls_used
+          );
+          return jsonResponse(
+            buildShopResponse({
+              save,
+              items: getShopItemsByCurrency(currency),
+              currency,
+              discountPct: passives.shopDiscountPct,
+              page,
+            })
+          );
+        }
+
+        if (customId.startsWith('shop:buy:')) {
+          const parts = customId.split(':');
+          const itemId = parts[2] ?? '';
+          const currency: ShopCurrency =
+            parts[3] === 'primal_essence' ? 'primal_essence' : 'evo_coins';
+          const page = Number.parseInt(parts[4] ?? '0', 10) || 0;
+          const item = getShopItemById(itemId);
+          if (!item) {
+            return ephemeralMessage('Shop item not found.');
+          }
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const result = await purchaseShopItem(env.DB, save, item);
+          const updated = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const chibiIds = await getOwnedChibiIds(env.DB, updated.save_id);
+          const passives = calculateChibiPassives(
+            chibiIds,
+            updated.streak_shields_used,
+            updated.free_rerolls_used
+          );
+          return jsonResponse(
+            buildShopResponse({
+              save: updated,
+              items: getShopItemsByCurrency(currency),
+              currency,
+              discountPct: passives.shopDiscountPct,
+              page,
+              note: result.message,
+            })
+          );
+        }
+
+        if (customId === 'nav:inventory' || customId.startsWith('inv:tab:')) {
+          const parts = customId.split(':');
+          const tab: InventoryTab =
+            parts[2] === 'tames'
+              ? 'tames'
+              : parts[2] === 'chibis'
+                ? 'chibis'
+                : 'cards';
+          const page = Number.parseInt(parts[3] ?? '0', 10) || 0;
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const [cards, tameIds, chibiIds] = await Promise.all([
+            getInventoryCards(env.DB, save.save_id),
+            getOwnedLicenseIds(env.DB, save.save_id, 'tame'),
+            getOwnedLicenseIds(env.DB, save.save_id, 'chibi'),
+          ]);
+          return jsonResponse(
+            buildInventoryResponse({
+              save,
+              tab,
+              cards,
+              tameIds,
+              chibiIds,
+              page,
+            })
           );
         }
 

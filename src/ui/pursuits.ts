@@ -116,21 +116,39 @@ export function buildRegularPursuitsResponse(
   pursuits: PursuitEntry[],
   completedKeys: Set<string>,
   page: number,
-  note?: string
+  note?: string,
+  mode: 'active' | 'done' = 'active',
+  category = 'ALL',
+  categories: string[] = []
 ) {
-  const pageSize = 5;
-  const totalPages = Math.max(1, Math.ceil(pursuits.length / pageSize));
-  const safePage = Math.max(0, Math.min(page, totalPages - 1));
-  const slice = pursuits.slice(safePage * pageSize, (safePage + 1) * pageSize);
-
-  const lines = slice.map((p) => {
+  const filtered = pursuits.filter((p) => {
     const done = completedKeys.has(`regular:${p.pursuit_id}`);
-    const card = normalizeCardReward(p.card_reward);
-    return (
-      `${done ? '✅' : '⬜'} **${p.pursuit_id}:** ${p.pursuit_name}\n` +
-      `└ Reward: **${p.coin_reward} Evo Coins**${card ? ` + **${card}**` : ''} *(no streak multiplier)*`
-    );
+    if (mode === 'active' && done) return false;
+    if (mode === 'done' && !done) return false;
+    if (category !== 'ALL' && p.category !== category) return false;
+    return true;
   });
+
+  const pageSize = 5;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const slice = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
+
+  const lines =
+    slice.length === 0
+      ? [
+          mode === 'active'
+            ? '*No incomplete pursuits in this category! 🎉*'
+            : '*No completed pursuits in this category yet.*',
+        ]
+      : slice.map((p) => {
+          const done = completedKeys.has(`regular:${p.pursuit_id}`);
+          const card = normalizeCardReward(p.card_reward);
+          return (
+            `${done ? '✅' : '⬜'} **${p.pursuit_id}** [${p.category}]: ${p.pursuit_name}\n` +
+            `└ Reward: **${p.coin_reward} Evo Coins**${card ? ` + **${card}**` : ''} *(no streak multiplier)*`
+          );
+        });
 
   const completeButtons = slice
     .filter((p) => !completedKeys.has(`regular:${p.pursuit_id}`))
@@ -138,16 +156,29 @@ export function buildRegularPursuitsResponse(
       type: 2,
       style: 3,
       label: `Claim ${p.pursuit_id}`,
-      custom_id: `pursuit:reg_done:${p.pursuit_id}:${safePage}`,
+      custom_id: `pursuit:reg_done:${p.pursuit_id}:${mode}:${category}:${safePage}`,
     }));
 
-  const navButtons: Array<Record<string, unknown>> = [];
+  const navButtons: Array<Record<string, unknown>> = [
+    {
+      type: 2,
+      style: mode === 'active' ? 1 : 2,
+      label: 'Incomplete',
+      custom_id: `pursuit:reg:active:${category}:0`,
+    },
+    {
+      type: 2,
+      style: mode === 'done' ? 1 : 2,
+      label: 'Completed',
+      custom_id: `pursuit:reg:done:${category}:0`,
+    },
+  ];
   if (safePage > 0) {
     navButtons.push({
       type: 2,
       style: 2,
       label: '← Prev',
-      custom_id: `pursuit:regular:${safePage - 1}`,
+      custom_id: `pursuit:reg:${mode}:${category}:${safePage - 1}`,
     });
   }
   if (safePage < totalPages - 1) {
@@ -155,12 +186,12 @@ export function buildRegularPursuitsResponse(
       type: 2,
       style: 2,
       label: 'Next →',
-      custom_id: `pursuit:regular:${safePage + 1}`,
+      custom_id: `pursuit:reg:${mode}:${category}:${safePage + 1}`,
     });
   }
   navButtons.push({
     type: 2,
-    style: 1,
+    style: 2,
     label: '← Pursuits',
     custom_id: 'nav:pursuits',
   });
@@ -169,7 +200,7 @@ export function buildRegularPursuitsResponse(
     {
       type: 10,
       content:
-        `## 📜 Regular Pursuits (Page ${safePage + 1}/${totalPages})\n` +
+        `## 📜 Regular Pursuits — ${mode === 'active' ? 'Incomplete' : 'Completed'} • ${category} (Page ${safePage + 1}/${totalPages})\n` +
         (note ? `${note}\n\n` : '') +
         lines.join('\n\n'),
     },
@@ -179,6 +210,27 @@ export function buildRegularPursuitsResponse(
       spacing: 1,
     },
   ];
+
+  if (categories.length > 0) {
+    containerComponents.push({
+      type: 1,
+      components: [
+        {
+          type: 3, // StringSelect
+          custom_id: `pursuit:reg_cat:${mode}`,
+          placeholder: 'Filter by category...',
+          options: [
+            { label: 'All Categories', value: 'ALL', default: category === 'ALL' },
+            ...categories.slice(0, 24).map((cat) => ({
+              label: cat,
+              value: cat,
+              default: category === cat,
+            })),
+          ],
+        },
+      ],
+    });
+  }
 
   if (completeButtons.length > 0) {
     containerComponents.push({
