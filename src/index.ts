@@ -52,7 +52,10 @@ import {
   buildSaveNameModal,
   buildSavesResponse,
 } from './ui/saves';
-import { buildCodeVaultResponse } from './ui/vault';
+import {
+  buildCodeVaultResponse,
+  buildRawCodeCopyResponse,
+} from './ui/vault';
 
 export interface Env {
   DB: D1Database;
@@ -364,6 +367,34 @@ export default {
           const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
           const entries = await getActiveCodeVaultEntries(env.DB, save.save_id);
           return jsonResponse(buildCodeVaultResponse(entries, 7));
+        }
+
+        if (customId === 'onboard:kit_copy') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          if (save.starter_kit_state !== 'completed') {
+            return ephemeralMessage(
+              'You must claim your Starter Kit before copying the spawn code.'
+            );
+          }
+          const tame = save.starter_kit_tame_id
+            ? getStarterTameById(save.starter_kit_tame_id)
+            : undefined;
+          const stitched = getStitchedStarterKitCode(
+            save.difficulty_value ?? 1,
+            tame
+          );
+          return jsonResponse(buildRawCodeCopyResponse(stitched));
+        }
+
+        if (customId.startsWith('vault:copy:')) {
+          const vaultId = customId.split(':')[2] ?? '';
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const entries = await getActiveCodeVaultEntries(env.DB, save.save_id);
+          const entry = entries.find((e) => e.vault_id === vaultId);
+          if (!entry) {
+            return ephemeralMessage('Code Vault entry not found or expired.');
+          }
+          return jsonResponse(buildRawCodeCopyResponse(entry.code));
         }
 
         if (customId === 'onboard:kit_codes') {

@@ -315,6 +315,12 @@ export function buildStarterKitCodesResponse(
               components: [
                 {
                   type: 2,
+                  style: 3,
+                  label: 'Copy Code',
+                  custom_id: 'onboard:kit_copy',
+                },
+                {
+                  type: 2,
                   style: 1,
                   label: 'Open Code Vault',
                   custom_id: 'nav:vault',
