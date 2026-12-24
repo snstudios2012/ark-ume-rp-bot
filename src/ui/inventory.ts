@@ -79,6 +79,52 @@ export function buildInventoryResponse(params: {
     });
   }
 
+  const containerComponents: Array<Record<string, unknown>> = [
+    {
+      type: 10,
+      content:
+        `## 🎒 Inventory — ${tabTitle} (Page ${safePage + 1}/${totalPages})\n` +
+        `**Evo Coins:** ${params.save.evo_coins.toLocaleString()} | **Primal Essence:** ${params.save.primal_essence.toLocaleString()}\n\n` +
+        (slice.length > 0 ? slice.join('\n') : '*Nothing here yet.*'),
+    },
+    {
+      type: 14,
+      divider: true,
+      spacing: 1,
+    },
+  ];
+
+  if (params.tab === 'cards' && params.cards.length > 0) {
+    const pageCards = params.cards.slice(safePage * pageSize, safePage * pageSize + 5);
+    containerComponents.push({
+      type: 1,
+      components: pageCards.map((c, idx) => ({
+        type: 2,
+        style: 3,
+        label: `Redeem ${c.card_name.slice(0, 14)}`,
+        custom_id: `inv:redeem:${safePage * pageSize + idx}:${safePage}`,
+      })),
+    });
+  }
+
+  containerComponents.push(
+    {
+      type: 1,
+      components: navButtons,
+    },
+    {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 2,
+          label: '← Back to Dashboard',
+          custom_id: 'nav:dashboard',
+        },
+      ],
+    }
+  );
+
   return {
     type: 7,
     data: {
@@ -87,35 +133,7 @@ export function buildInventoryResponse(params: {
         {
           type: 17,
           accent_color: 0x1abc9c,
-          components: [
-            {
-              type: 10,
-              content:
-                `## 🎒 Inventory — ${tabTitle} (Page ${safePage + 1}/${totalPages})\n` +
-                `**Evo Coins:** ${params.save.evo_coins.toLocaleString()} | **Primal Essence:** ${params.save.primal_essence.toLocaleString()}\n\n` +
-                (slice.length > 0 ? slice.join('\n') : '*Nothing here yet.*'),
-            },
-            {
-              type: 14,
-              divider: true,
-              spacing: 1,
-            },
-            {
-              type: 1,
-              components: navButtons,
-            },
-            {
-              type: 1,
-              components: [
-                {
-                  type: 2,
-                  style: 2,
-                  label: '← Back to Dashboard',
-                  custom_id: 'nav:dashboard',
-                },
-              ],
-            },
-          ],
+          components: containerComponents,
         },
       ],
     },

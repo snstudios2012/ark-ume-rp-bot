@@ -1,4 +1,8 @@
 import {
+  consumeInventoryCard,
+  grantOrShatterLicense,
+} from './db/cards';
+import {
   claimDailyDraftPicks,
   getDailyDraftRoll,
   saveDailyDraftRoll,
@@ -40,6 +44,12 @@ import {
   isServerAdmin,
 } from './discord/permissions';
 import { verifyDiscordSignature } from './discord/verify';
+import {
+  drawFromPool,
+  getCardByName,
+  getPoolOptionsForCategory,
+  redeemNormalCard,
+} from './game/cards';
 import { calculateChibiPassives } from './game/chibi-passives';
 import { getUtcDateKey, rollDailyDraftOptions } from './game/daily-draft';
 import {
@@ -51,6 +61,7 @@ import {
   getUtcWeekKey,
   getWeeklyPursuit,
 } from './game/pursuits';
+import { calculateQuality } from './game/quality';
 import {
   getShopItemById,
   getShopItemsByCurrency,
@@ -68,6 +79,10 @@ import {
   MAX_STARTER_REROLLS,
   rollStarterTame,
 } from './game/starter-kit';
+import {
+  buildCardRedeemedResponse,
+  buildSelectorPageResponse,
+} from './ui/cards';
 import { buildDailyRollResponse } from './ui/daily-roll';
 import { buildDashboardResponse } from './ui/dashboard';
 import { EPHEMERAL_FLAG } from './ui/flags';
@@ -845,6 +860,210 @@ export default {
               tameIds,
               chibiIds,
               page,
+            })
+          );
+        }
+
+        if (customId.startsWith('inv:redeem:')) {
+          const cardIndex = Number.parseInt(customId.split(':')[2] ?? '-1', 10);
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const cards = await getInventoryCards(env.DB, save.save_id);
+          const invCard = cards[cardIndex];
+          if (!invCard) {
+            return ephemeralMessage('Card not found in your inventory.');
+          }
+          const card = getCardByName(invCard.card_name);
+          if (!card) {
+            return ephemeralMessage(
+              `Card \`${invCard.card_name}\` is not mapped in cardDB.json.`
+            );
+          }
+          const quality = save.difficulty_value
+            ? calculateQuality(save.difficulty_value)
+            : 0;
+          const cardType = card.card_type.toLowerCase();
+
+          if (cardType === 'selector') {
+            const pool = getPoolOptionsForCategory(
+              card.reward_category,
+              quality
+            );
+            return jsonResponse(
+              buildSelectorPageResponse({
+                cardName: card.card_name,
+                cardIndex,
+                pool,
+                page: 0,
+              })
+            );
+          }
+
+          const consumed = await consumeInventoryCard(
+            env.DB,
+            save.save_id,
+            invCard.card_name
+          );
+          if (!consumed) {
+            return ephemeralMessage('You no longer have this card.');
+          }
+
+          if (cardType === 'draw') {
+            const pool = getPoolOptionsForCategory(
+              card.reward_category,
+              quality
+            );
+            const drawn = drawFromPool(pool);
+            if (!drawn) {
+              return ephemeralMessage('No rewards available for this card.');
+            }
+            if (drawn.kind === 'tame' || drawn.kind === 'chibi') {
+              const res = await grantOrShatterLicense(
+                env.DB,
+                save.save_id,
+                drawn.kind,
+                drawn.id,
+                drawn.shatterEssence ?? 10
+              );
+              const summary = res.unlocked
+                ? `🆕 Unlocked **${drawn.label}** license!`
+                : `✨ Duplicate **${drawn.label}** auto-shattered for **+${res.essenceGained} Primal Essence**!`;
+              return jsonResponse(
+                buildCardRedeemedResponse({
+                  cardName: card.card_name,
+                  summary,
+                })
+              );
+            }
+            const code = drawn.code ?? '';
+            const vaultEntry = code
+              ? await addCodeVaultEntry(
+                  env.DB,
+                  save.save_id,
+                  `${card.card_name}: ${drawn.label}`,
+                  code
+                )
+              : undefined;
+            return jsonResponse(
+              buildCardRedeemedResponse({
+                cardName: card.card_name,
+                summary: `🎲 Drew **${drawn.label}**!`,
+                code: code || undefined,
+                vaultId: vaultEntry?.vault_id,
+              })
+            );
+          }
+
+          // Normal card
+          const result = redeemNormalCard(card, quality);
+          const vaultEntry = result.code
+            ? await addCodeVaultEntry(
+                env.DB,
+                save.save_id,
+                result.label,
+                result.code
+              )
+            : undefined;
+          return jsonResponse(
+            buildCardRedeemedResponse({
+              cardName: card.card_name,
+              summary: `Redeemed **${card.card_name}**!`,
+              code: result.code || undefined,
+              vaultId: vaultEntry?.vault_id,
+            })
+          );
+        }
+
+        if (customId.startsWith('card:sel_page:')) {
+          const parts = customId.split(':');
+          const cardIndex = Number.parseInt(parts[2] ?? '-1', 10);
+          const page = Number.parseInt(parts[3] ?? '0', 10) || 0;
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const cards = await getInventoryCards(env.DB, save.save_id);
+          const invCard = cards[cardIndex];
+          if (!invCard) {
+            return ephemeralMessage('Card not found in your inventory.');
+          }
+          const card = getCardByName(invCard.card_name);
+          if (!card) {
+            return ephemeralMessage('Card definition not found.');
+          }
+          const quality = save.difficulty_value
+            ? calculateQuality(save.difficulty_value)
+            : 0;
+          const pool = getPoolOptionsForCategory(card.reward_category, quality);
+          return jsonResponse(
+            buildSelectorPageResponse({
+              cardName: card.card_name,
+              cardIndex,
+              pool,
+              page,
+            })
+          );
+        }
+
+        if (customId.startsWith('card:sel_pick:')) {
+          const parts = customId.split(':');
+          const cardIndex = Number.parseInt(parts[2] ?? '-1', 10);
+          const selectedId = interaction.data?.values?.[0] ?? '';
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const cards = await getInventoryCards(env.DB, save.save_id);
+          const invCard = cards[cardIndex];
+          if (!invCard) {
+            return ephemeralMessage('Card not found in your inventory.');
+          }
+          const card = getCardByName(invCard.card_name);
+          if (!card) {
+            return ephemeralMessage('Card definition not found.');
+          }
+          const quality = save.difficulty_value
+            ? calculateQuality(save.difficulty_value)
+            : 0;
+          const pool = getPoolOptionsForCategory(card.reward_category, quality);
+          const picked = pool.find((o) => o.id === selectedId);
+          if (!picked) {
+            return ephemeralMessage('Selected reward not found.');
+          }
+          const consumed = await consumeInventoryCard(
+            env.DB,
+            save.save_id,
+            invCard.card_name
+          );
+          if (!consumed) {
+            return ephemeralMessage('You no longer have this card.');
+          }
+          if (picked.kind === 'tame' || picked.kind === 'chibi') {
+            const res = await grantOrShatterLicense(
+              env.DB,
+              save.save_id,
+              picked.kind,
+              picked.id,
+              picked.shatterEssence ?? 10
+            );
+            const summary = res.unlocked
+              ? `🆕 Unlocked **${picked.label}** license!`
+              : `✨ Duplicate **${picked.label}** auto-shattered for **+${res.essenceGained} Primal Essence**!`;
+            return jsonResponse(
+              buildCardRedeemedResponse({
+                cardName: card.card_name,
+                summary,
+              })
+            );
+          }
+          const code = picked.code ?? '';
+          const vaultEntry = code
+            ? await addCodeVaultEntry(
+                env.DB,
+                save.save_id,
+                `${card.card_name}: ${picked.label}`,
+                code
+              )
+            : undefined;
+          return jsonResponse(
+            buildCardRedeemedResponse({
+              cardName: card.card_name,
+              summary: `Selected **${picked.label}**!`,
+              code: code || undefined,
+              vaultId: vaultEntry?.vault_id,
             })
           );
         }
