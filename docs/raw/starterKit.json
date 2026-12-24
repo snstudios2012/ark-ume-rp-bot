@@ -1,0 +1,210 @@
+[
+  {
+    "id": "map_island",
+    "name": "The Island",
+    "category": "map_choice",
+    "spawn_blueprint": "none",
+    "needs_math": "none",
+    "restricted": "na"
+  },
+  {
+    "id": "map_scorched_earth",
+    "name": "Scorched Earth",
+    "category": "map_choice",
+    "spawn_blueprint": "none",
+    "needs_math": "none",
+    "restricted": "na"
+  },
+  {
+    "id": "map_aberration",
+    "name": "Aberration",
+    "category": "map_choice",
+    "spawn_blueprint": "none",
+    "needs_math": "none",
+    "restricted": "na"
+  },
+  {
+    "id": "map_extinction",
+    "name": "Extinction",
+    "category": "map_choice",
+    "spawn_blueprint": "none",
+    "needs_math": "none",
+    "restricted": "na"
+  },
+  {
+    "id": "map_genesis1",
+    "name": "Genesis 1",
+    "category": "map_choice",
+    "spawn_blueprint": "none",
+    "needs_math": "none",
+    "restricted": "na"
+  },
+  {
+    "id": "map_genesis2",
+    "name": "Genesis 2",
+    "category": "map_choice",
+    "spawn_blueprint": "none",
+    "needs_math": "none",
+    "restricted": "na"
+  },
+  {
+    "id": "map_ragnarok",
+    "name": "Ragnarok",
+    "category": "map_choice",
+    "spawn_blueprint": "none",
+    "needs_math": "none",
+    "restricted": "na"
+  },
+  {
+    "id": "tame_stego",
+    "name": "Stegosaurus",
+    "category": "tame",
+    "spawn_blueprint": "cheat spawndino \"\"Blueprint'/Game/PrimalEarth/Dinos/Stego/BionicStego_Character_BP.BionicStego_Character_BP\"\" 500 0 200",
+    "needs_math": "level",
+    "restricted": "no"
+  },
+  {
+    "id": "tame_argent",
+    "name": "Argentavis",
+    "category": "tame",
+    "spawn_blueprint": "cheat spawndino \"\"Blueprint'/Game/Genesis/Dinos/BiomeVariants/Snow_Argentavis/Snow_Argent_Character_BP.Snow_Argent_Character_BP\"\" 500 0 200",
+    "needs_math": "level",
+    "restricted": "yes"
+  },
+  {
+    "id": "tame_baryonix",
+    "name": "Baryonix",
+    "category": "tame",
+    "spawn_blueprint": "cheat spawndino \"\"Blueprint'/Game/PrimalEarth/Dinos/Baryonyx/Baryonyx_Character_BP.Baryonyx_Character_BP\"\" 500 0 200",
+    "needs_math": "level",
+    "restricted": "no"
+  },
+  {
+    "id": "tame_direbear",
+    "name": "Direbear",
+    "category": "tame",
+    "spawn_blueprint": "cheat spawndino \"\"Blueprint'/Game/PrimalEarth/Dinos/Direbear/Direbear_Character_BP_Aberrant.Direbear_Character_BP_Aberrant\"\" 500 0 200",
+    "needs_math": "level",
+    "restricted": "no"
+  },
+  {
+    "id": "tame_reaper",
+    "name": "Reaper",
+    "category": "tame",
+    "spawn_blueprint": "cheat spawndino \"\"Blueprint'/Game/Aberration/Dinos/Nameless/Xenomorph_Character_BP_Male.Xenomorph_Character_BP_Male\"\" 500 0 200",
+    "needs_math": "level",
+    "restricted": "no"
+  },
+  {
+    "id": "tame_tapejara",
+    "name": "Tapejara",
+    "category": "tame",
+    "spawn_blueprint": "cheat spawndino \"\"Blueprint'/Game/Genesis/Dinos/BiomeVariants/Bog_Tapejara/Bog_Tapejara_Character_BP.Bog_Tapejara_Character_BP\"\" 500 0 200",
+    "needs_math": "level",
+    "restricted": "yes"
+  },
+  {
+    "id": "tame_phoenix",
+    "name": "Phoenix",
+    "category": "tame",
+    "spawn_blueprint": "cheat spawndino \"\"Blueprint'/Game/ScorchedEarth/Dinos/Phoenix/Phoenix_Character_BP.Phoenix_Character_BP\"\" 500 0 200",
+    "needs_math": "level",
+    "restricted": "yes"
+  },
+  {
+    "id": "tame_mantis",
+    "name": "Mantis",
+    "category": "tame",
+    "spawn_blueprint": "cheat spawndino \"\"Blueprint'/Game/ScorchedEarth/Dinos/Mantis/Mantis_Character_BP.Mantis_Character_BP\"\" 500 0 200",
+    "needs_math": "level",
+    "restricted": "yes"
+  },
+  {
+    "id": "tame_basilisk",
+    "name": "Basilisk",
+    "category": "tame",
+    "spawn_blueprint": "cheat spawndino \"\"Blueprint'/Game/Aberration/Dinos/Basilisk/Basilisk_Character_BP.Basilisk_Character_BP\"\" 500 0 200",
+    "needs_math": "level",
+    "restricted": "no"
+  },
+  {
+    "id": "tame_gasbags",
+    "name": "Gasbags",
+    "category": "tame",
+    "spawn_blueprint": "cheat spawndino \"\"Blueprint'/Game/Extinction/Dinos/GasBag/GasBags_Character_BP.GasBags_Character_BP\"\" 500 0 200",
+    "needs_math": "level",
+    "restricted": "no"
+  },
+  {
+    "id": "tame_bloodstalker",
+    "name": "Bloodstalker",
+    "category": "tame",
+    "spawn_blueprint": "cheat spawndino \"\"Blueprint'/Game/Genesis/Dinos/BogSpider/BogSpider_Character_BP.BogSpider_Character_BP\"\" 500 0 200",
+    "needs_math": "level",
+    "restricted": "no"
+  },
+  {
+    "id": "tame_maewing",
+    "name": "Maewing",
+    "category": "tame",
+    "spawn_blueprint": "cheat spawndino \"\"Blueprint'/Game/Genesis2/Dinos/MilkGlider/MilkGlider_Character_BP.MilkGlider_Character_BP\"\" 500 0 200",
+    "needs_math": "level",
+    "restricted": "no"
+  },
+  {
+    "id": "armor_flak",
+    "name": "Flak Armor Set",
+    "category": "armor_set",
+    "spawn_blueprint": "cheat GiveArmorSet Flak",
+    "needs_math": "quality",
+    "restricted": "na"
+  },
+  {
+    "id": "tool_spyglass",
+    "name": "Spyglass",
+    "category": "tool",
+    "spawn_blueprint": "WeaponSpyglass",
+    "needs_math": "none",
+    "restricted": "na"
+  },
+  {
+    "id": "tool_pick",
+    "name": "Metal Pickaxe",
+    "category": "tool",
+    "spawn_blueprint": "WeaponMetalPick",
+    "needs_math": "quality",
+    "restricted": "na"
+  },
+  {
+    "id": "tool_hatchet",
+    "name": "Metal Hatchet",
+    "category": "tool",
+    "spawn_blueprint": "WeaponMetalHatchet",
+    "needs_math": "quality",
+    "restricted": "na"
+  },
+  {
+    "id": "weapon_sword",
+    "name": "Sword",
+    "category": "weapon",
+    "spawn_blueprint": "WeaponSword",
+    "needs_math": "quality",
+    "restricted": "na"
+  },
+  {
+    "id": "weapon_crossbow",
+    "name": "Crossbow",
+    "category": "weapon",
+    "spawn_blueprint": "WeaponCrossbow",
+    "needs_math": "quality",
+    "restricted": "na"
+  },
+  {
+    "id": "ammo_tranq_arrows",
+    "name": "Tranq Arrows",
+    "category": "ammo",
+    "spawn_blueprint": "Ammo_ArrowTranq",
+    "needs_math": "quality",
+    "restricted": "na"
+  }
+]

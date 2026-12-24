@@ -1,0 +1,11 @@
+node_modules/
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+data/raw/
+docs/raw/
+assets/custom_images/
+*.png
+*.jpg
+*.jpeg
+*.webp

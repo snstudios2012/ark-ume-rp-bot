@@ -1,0 +1,174 @@
+--------------Quality
+Quality is based on formula log base e (square of difficulty value)
+And this quality will be universal for the player, and to be used everywhere, whenever quality is needed to be taken into account.
+
+
+-----------CODE VAULT
+It will store the spawn code for 24 hours.
+It will show for each code
+1. Time of acquisition
+2. Expiry Time
+3. Time left to expire
+4. Time will be in users timezone format, so different for each
+
+-----------CURRENCY 
+There will be two types of currencies
+1. Evo Coins - can be earned by doing pursuits, passive generation etc.
+2. Primal Essence - can only be earned by shattering duplicate licenses
+We can have images of these coins in discord? 
+- Primal Essence uses 
+Perfect Bond Card : Insta Imprint
+Growth Boost Card : Insta baby Grow
+Attribute Bosst Card :Insta level selected stat 
+Attribute Boost AOE Card : nsta level AOE selected stat
+Magic Vet Card : Insta heal
+Night Skip Card : settimeoftheday command
+Wild Purge Card : destroywilddinos command
+Space Crates Reroll: change space crates on gen 2 
+Weather Control Card : commands to change weather in game like rain etc...
+Taming effectiveness reset Card
+Recolor Cards
+
+--------Dashboard 
+It will be the central hub for everything. It will be show following user data
+1. Selected difficulty value along with max wild spawn cap
+2. Balance Currencies
+3. Today's Daily Pursuit with a button to complete it
+4. Streak ( Current and all time max) with coin multiplier
+5. Weekly Pursuit
+6. Buttons to navigate to different sections like inventory, pursuits list, Master Zoologist, shop, trading zone (among players), etc.
+7. Passive Chibi Buffs and how many consumable buffs left
+8. Death Counter ( need manual input from user and honor system)
+
+------------ONBOARDING 
+2. Upon entering for first time, it will ask to input difficulty value as used in-game. And a choice to accept a starter kit. 
+3. After starter kit accepted or denied, a starter draft of tame license will be rolled.
+4. There will be license roll button which can be used once to pick licenses for tames and chibis.
+
+-------------STARTER KIT
+Starter kit will contain a random map based on list to start with, a random tame based on list, and spawn code for set of tools, weapons and armor. The starter tame will immediately added to owned license and spawn code will be generated.
+
+User will have choice whether to accept starter kit or not. If they deny, the kit is gone forever. If they accept then they get following  - 
+Choice for Random map selection or pick one to start on - choices are The Island, Scorched Earth, Aberration, Extinction, Genesis Part 1, and Genesis Part 2, and Ragnarok 
+Armor - flak set 
+Tools - Metal Pickaxe, Metal Hatchet, Spyglass
+Weapons - Sword, Crossbow, 100 tranq arrows
+All tools, armor set and weapons will follow calculated Quality which will be based on the difficulty value set by user.
+
+Starter tames (one license and spawn code randomly given)
+
+If starter map is Aberration or Genesis Part 1 - Stegosaurus, Baryonix, Direbear, Reaper, Basilisk, Bloodstalker
+Otherwise 
+Stegosaurus, Baryonix, Direbear, Reaper, Tapejara, Phoenix, Mantis, Basilisk, Gasbags, Bloodstalker, Maewing, Argentavis.
+Level of starter tame will be difficulty value*25 
+Starter tame spawn codes need to follow the format for Ark UME as given in dododex. 
+The starterKit.json have all the stuff mentioned here. 
+
+Finally the starter kit is shown which will display map, starter tame along with level and starter item names.
+Seperate buttons to copy spawn code of starter tame and starter items.
+Spawn code not to be shown directly on screen but can only be copied to clipboard.
+A player reroll starter kit for max of 3 times in a particular save.
+Question : How can we make start kit future proof by not hardcoding anything?
+
+
+-----------Starter Draft Roll
+After starter Kit, a free draft roll will be given. The player can pick any 5 licenses from the shown 25 license options. The licenses for the tames will be taken from tameDB.json and will be based on stage....Early will have more chance of showing up while midgame and endgame will have lower chance.
+The selected tames will have the license unlocked.
+Here also we can implement the logic for the toggle button for roster feeding. 
+
+-------------LICENSE DRAFT ROLL
+There will be daily License draft rolls for tames and chibis.
+Everyday the player will get a free roll. This roll will show 5 license each for tames and chibis, and 2 tame and 2 chibis can be picked by player from this. 
+For these 5 Tames/Chibis, 4 will be unique for players and 1 tame and 1 chibi will be same for everyone and it will be called featured Tame/Chibi.
+If duplicate license is picked it will be auto-shattered to give Primal Essence.
+
+CHIBI PASSIVES
+The higher the number of tame licenses owned in that tier, higher will be the buff. The buffs are as follows
+A. Common Tier - Passive daily 1 Evo Coin generation per owned chibi license.
+B. Uncommon Tier - Multiplier Boost of 0.5% for each owned chibi license
+C. Rare - Shop Discount of 1% for each owned chibi license.
+D. Very Rare - 1 day Streak Shield for each chibi license owned. Whenever streak breaks first the shield takes the hit and number of days gets reduced keeping the streak intact. If shield has 0 days left then the streak breaks if task missed.
+E. Legendary - for each owned chibi license 1 free reroll is given. Reroll can be used to either reroll a daily Pursuit or a weekly Tame or chibi license draft roll.
+
+
+-----------REGULAR PURSUITS
+1. These can be completed one time only and then locked forever untill new save. 
+2. There are marked as One Time
+3. Rewards will be some Evo Coins, spawn commands or Cards.
+4. They provide rewards as coins, item spawn codes or cards.
+5. These do not get effected by streak multiplier
+
+-------------DAILY PURSUITS
+1. These are total 73 Pursuits and a pregenerated list is available for 10 years for pursuits selected from these 73. Complete each type gives specific rewards like Evo Coins, Cards or spawn codes.
+2. Separate screen should show tasks for whole month. 
+3. Earning Evo coins from these tasks will get effected by the streak multiplier and the passive abilities of the owned chibi licenses.
+4. The streak multiplier gets capped at 365 days and follow exponential profile to slow down and it takes longer and longer to next milestone and it's nearing the cap. It should be balanced but fast early on but slow later. 
+5. The cap for multiplier will be 7x which hit at day 365
+6. There should be notification when the streak is upgraded to new multiplier.
+
+----------WEEKLY PURSUITS
+1. This can be completed once a week.
+2. For now there is only one pursuit but should have possibility to add more in future.
+3. Reward will be blueprint Selector Card which can be redeemed in inventory. 
+
+
+-----------SHOP
+1. Shop will have two tabs, one for Evo Coin Shop and other for Primal Essence.
+2. Shop will sell different types of cards
+3. Bought cards will be stored in inventory to be used anytime user wants.
+4. The ratio for prices of normal to draw to selector cards will be 1:2:4 (Check the json files to match prices)
+5. Item list for EVO Coins is as follows (Need to check with cards lists and json)- 
+Tame license selector card
+Tame license draw card
+Primitive Resource Pack
+Ramshackle Resource Pack
+Apprentice Resource Pack
+Journeyman Resource Pack
+Mastercraft Resource Pack
+Ascendant Resource Pack
+Skin selector card
+Skin Draw Card
+Cryopod Card
+Dino Costume Card 
+Hairstyles Selector Card
+Facial Hair styles selector Cars
+Emotes selector Card
+Emotes Draw Card
+Tribute items selector card
+Tribute items draw card
+Kibble Selector Card 
+Kibble draw card 
+Chibi selector card
+Chibi draw card
+Blueprint selector 
+Blueprint draw card
+Saddle selector card
+Saddle draw card
+Taming Effectiveness Reset Card
+Recolor Card
+Boss Gamma Teleport Selector Card
+Boss Beta Teleport Selector Card
+Boss Alpha Teleport Selector Card
+Mission Bypass Card
+Also Individual resource selling from the resource library or DB
+
+- Shop should also keep purchase history.
+
+------------Master Zoologist Tracker
+1. This list includes all tames for tracking the achievement Master Zoologist.
+2.It will give user the option to tick off tames creature and give list whats left to tame
+4. It will show color variations to tamed and not tamed creatures.
+
+------------INVENTORY
+1. Users inventory will list all the items that player owns. All the Evo Coins, Primal Essence, , Cards, Tame Licenses, Chibi licenses
+2. Cards will be directly redeemed from inventory
+
+--------------Trading Zone
+1. This will be place to trade stuff among players
+2. Here users can exchange the tame license, chibi license, and cards from each other.
+3. They can also trade resources or items.
+4. Users can also sell licenses, cards or other stuff back to the system for some Evo coins.
+
+
+QUESTION:
+How can we make database flexible so as to allow addition of new stuff, items, rewards ,cards, licenses etc in future as expansion.

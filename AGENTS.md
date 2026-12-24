@@ -1,0 +1,12 @@
+# AGENTS.md — Standing Project Rules
+
+1. **Strict Single-Responsibility Principle (SRP)**:
+   - Keep **game math** (quality, streak multipliers, chibi passives, spawn code stitching), **D1 queries** (SQLite reads/writes isolated by `save_id`), **JSON data pools** (`docs/raw/`), and **Discord UI cards** (Components V2 builders/pagination) in separate, single-responsibility files.
+2. **Confirm Before Removing or Replacing**:
+   - Always ask for explicit user confirmation before removing or replacing any existing feature, command, or game rule.
+3. **Flag Schema & Command Changes**:
+   - Explicitly flag any change that alters **D1 schema / migrations** or **Discord slash commands** before applying it.
+4. **Secrets & Tokens**:
+   - Never commit or hardcode Discord tokens, Cloudflare API keys, or secrets in repo files, logs, or prompts. Use environment variables / Wrangler secrets.
+5. **Read-Only Source Data**:
+   - Do not modify `docs/drafts/` or `docs/raw/` unless explicitly instructed.
