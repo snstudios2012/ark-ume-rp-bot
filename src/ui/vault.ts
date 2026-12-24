@@ -10,7 +10,7 @@ export function buildRawCodeCopyResponse(code: string) {
     type: 4,
     data: {
       flags: EPHEMERAL_FLAG,
-      content: `\`\`\`\n${code}\n\`\`\``,
+      content: code,
     },
   };
 }
@@ -30,7 +30,7 @@ export function buildCodeVaultResponse(
             return (
               `**${i + 1}. ${e.label}**\n` +
               `Acquired: <t:${acquired}:f> | Expires: <t:${expires}:f> (<t:${expires}:R>)\n` +
-              `\`\`\`\n${e.code}\n\`\`\``
+              `${e.code}`
             );
           })
           .join('\n\n');
@@ -40,7 +40,8 @@ export function buildCodeVaultResponse(
       type: 10,
       content:
         `## 🔐 Code Vault (24h Backup)\n` +
-        `Spawn codes expire 24 hours after redemption. Times are shown in your local timezone.`,
+        `Spawn codes expire 24 hours after redemption. Times are shown in your local timezone.\n` +
+        `*(Discord cannot auto-copy to your clipboard — tap **Copy #** for the plain code and copy it manually.)*`,
     },
     {
       type: 14,

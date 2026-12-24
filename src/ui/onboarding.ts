@@ -300,8 +300,8 @@ export function buildStarterKitCodesResponse(
               type: 10,
               content:
                 `## ✅ Starter Kit Claimed — Spawn Codes\n` +
-                `Tap the copy button on the code block below to copy it to your clipboard:\n` +
-                `\`\`\`\n${stitched}\n\`\`\`\n` +
+                `Discord cannot auto-copy to your clipboard — please copy the code below manually (or tap **Copy Code** to get just the plain code):\n\n` +
+                `${stitched}\n\n` +
                 `⚠️ **Important:** If you dismiss this panel before copying, you may miss it here—` +
                 `a backup has been saved in your **Code Vault** for **24 hours**!`,
             },
