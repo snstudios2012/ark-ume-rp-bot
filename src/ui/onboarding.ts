@@ -2,11 +2,10 @@ import type { SaveSlot } from '../db/saves';
 import { calculateMaxWildLevel, calculateQuality } from '../game/quality';
 import type { TameEntry } from '../game/starter-draft';
 import {
-  formatStarterTameCode,
-  getStarterGearCodes,
   getStarterMapById,
   getStarterMaps,
   getStarterTameById,
+  getStitchedStarterKitCode,
   MAX_STARTER_REROLLS,
 } from '../game/starter-kit';
 import { EPHEMERAL_COMPONENTS_V2 } from './flags';
@@ -289,14 +288,7 @@ export function buildStarterKitCodesResponse(save: SaveSlot) {
   const tame = save.starter_kit_tame_id
     ? getStarterTameById(save.starter_kit_tame_id)
     : undefined;
-  const gear = getStarterGearCodes(diff);
-
-  const lines = gear.map((g) => `**${g.name}:**\n\`${g.code}\``);
-  if (tame) {
-    lines.push(
-      `**${tame.name} (Starter Tame):**\n\`${formatStarterTameCode(tame, diff)}\``
-    );
-  }
+  const stitched = getStitchedStarterKitCode(diff, tame);
 
   return {
     type: 4,
@@ -309,7 +301,9 @@ export function buildStarterKitCodesResponse(save: SaveSlot) {
           components: [
             {
               type: 10,
-              content: `## 📋 Starter Kit Spawn Codes\n${lines.join('\n\n')}`,
+              content:
+                `## 📋 Starter Kit Spawn Codes\n` +
+                `\`\`\`\n${stitched}\n\`\`\``,
             },
           ],
         },

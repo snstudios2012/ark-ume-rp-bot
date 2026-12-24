@@ -90,3 +90,14 @@ export function getStarterGearCodes(difficultyValue: number): Array<{
       };
     });
 }
+
+export function getStitchedStarterKitCode(
+  difficultyValue: number,
+  tame?: StarterKitEntry | null
+): string {
+  const codes = getStarterGearCodes(difficultyValue).map((g) => g.code);
+  if (tame) {
+    codes.push(formatStarterTameCode(tame, difficultyValue));
+  }
+  return codes.join(' | ');
+}
