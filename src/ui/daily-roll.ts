@@ -7,7 +7,8 @@ import { formatLocalTimestamp, getNextUtcMidnightIso } from './time';
 export function buildDailyRollResponse(
   state: DailyDraftRollState,
   responseType: 4 | 7 = 7,
-  resultNote?: string
+  resultNote?: string,
+  nextResetIso: string = getNextUtcMidnightIso()
 ) {
   const tameOptions = state.tameOptionIds
     .map((id) => getTameById(id))
@@ -18,7 +19,6 @@ export function buildDailyRollResponse(
 
   const tamesDone = state.tamePickedIds.length >= 2;
   const chibisDone = state.chibiPickedIds.length >= 2;
-  const nextResetIso = getNextUtcMidnightIso();
 
   const lines = [
     `## 🎲 Daily License Draft Roll`,

@@ -6,6 +6,8 @@ export function createMockD1(): D1Database {
     CREATE TABLE guild_settings (
       guild_id TEXT PRIMARY KEY,
       rp_admin_role_id TEXT NULL,
+      daily_reset_hour_utc INTEGER NOT NULL DEFAULT 0,
+      daily_reset_minute_utc INTEGER NOT NULL DEFAULT 0,
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE TABLE saves (

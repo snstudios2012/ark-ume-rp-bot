@@ -13,9 +13,10 @@ export function buildPursuitsHubResponse(params: {
   weeklyDone: boolean;
   regularCompletedCount: number;
   regularTotalCount: number;
+  nextResetIso?: string;
   note?: string;
 }) {
-  const nextReset = getNextUtcMidnightIso();
+  const nextReset = params.nextResetIso ?? getNextUtcMidnightIso();
   const dailyReward = params.daily
     ? normalizeCardReward(params.daily.reward)
     : null;

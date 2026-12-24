@@ -17,9 +17,48 @@ export function formatLocalTimestamp(
   return `<t:${toUnixSeconds(isoOrDate)}:${style}>`;
 }
 
-export function getNextUtcMidnightIso(now: Date = new Date()): string {
-  const next = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0)
+export function formatResetTimeLabel(hourUtc: number, minuteUtc: number): string {
+  return `${String(hourUtc).padStart(2, '0')}:${String(minuteUtc).padStart(2, '0')}`;
+}
+
+/**
+ * Returns the active game-day key (YYYY-MM-DD) based on a server's configured UTC reset time.
+ * Default is 00:00 UTC.
+ */
+export function getCurrentResetDateKey(
+  now: Date = new Date(),
+  resetHourUtc = 0,
+  resetMinuteUtc = 0
+): string {
+  const offsetMs = (resetHourUtc * 60 + resetMinuteUtc) * 60 * 1000;
+  const shifted = new Date(now.getTime() - offsetMs);
+  return shifted.toISOString().slice(0, 10);
+}
+
+/**
+ * Returns the next occurrence of resetHourUtc:resetMinuteUtc UTC as an ISO string.
+ */
+export function getNextResetIso(
+  now: Date = new Date(),
+  resetHourUtc = 0,
+  resetMinuteUtc = 0
+): string {
+  const candidate = new Date(
+    Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate(),
+      resetHourUtc,
+      resetMinuteUtc,
+      0
+    )
   );
-  return next.toISOString();
+  if (candidate.getTime() <= now.getTime()) {
+    candidate.setUTCDate(candidate.getUTCDate() + 1);
+  }
+  return candidate.toISOString();
+}
+
+export function getNextUtcMidnightIso(now: Date = new Date()): string {
+  return getNextResetIso(now, 0, 0);
 }

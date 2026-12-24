@@ -4,6 +4,10 @@ import {
   saveDailyDraftRoll,
 } from './db/daily-draft';
 import {
+  getGuildSettings,
+  setGuildDailyResetTime,
+} from './db/guild-settings';
+import {
   completeStarterDraftRoll,
   getOwnedChibiIds,
   getStarterDraftRoll,
@@ -75,11 +79,13 @@ import {
 } from './ui/pursuits';
 import {
   buildAdminPlaceholderResponse,
+  buildDailyResetModal,
   buildDeleteConfirmResponse,
   buildResetConfirmResponse,
   buildSaveNameModal,
   buildSavesResponse,
 } from './ui/saves';
+import { getCurrentResetDateKey, getNextResetIso } from './ui/time';
 import {
   buildCodeVaultResponse,
   buildRawCodeCopyResponse,
@@ -216,8 +222,22 @@ export default {
               'You do not have server admin permission for this action.'
             );
           }
+          const settings = await getGuildSettings(env.DB, guildId);
           if (customId === 'nav:admin') {
-            return jsonResponse(buildAdminPlaceholderResponse());
+            return jsonResponse(
+              buildAdminPlaceholderResponse(
+                settings.daily_reset_hour_utc,
+                settings.daily_reset_minute_utc
+              )
+            );
+          }
+          if (customId === 'admin:set_reset_time') {
+            return jsonResponse(
+              buildDailyResetModal(
+                settings.daily_reset_hour_utc,
+                settings.daily_reset_minute_utc
+              )
+            );
           }
           return ephemeralMessage(
             `Admin action \`${customId}\` is not yet implemented.`
@@ -400,8 +420,20 @@ export default {
         }
 
         if (customId === 'nav:daily_roll') {
-          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
-          const today = getUtcDateKey();
+          const [save, settings] = await Promise.all([
+            getOrCreateDefaultSave(env.DB, guildId, user.id),
+            getGuildSettings(env.DB, guildId),
+          ]);
+          const today = getCurrentResetDateKey(
+            new Date(),
+            settings.daily_reset_hour_utc,
+            settings.daily_reset_minute_utc
+          );
+          const nextResetIso = getNextResetIso(
+            new Date(),
+            settings.daily_reset_hour_utc,
+            settings.daily_reset_minute_utc
+          );
           let state = await getDailyDraftRoll(env.DB, save.save_id, today);
           if (!state) {
             const { tameOptions, chibiOptions } = rollDailyDraftOptions(today);
@@ -417,12 +449,26 @@ export default {
           if (!state) {
             return ephemeralMessage('Failed to load daily roll.');
           }
-          return jsonResponse(buildDailyRollResponse(state, 7));
+          return jsonResponse(
+            buildDailyRollResponse(state, 7, undefined, nextResetIso)
+          );
         }
 
         if (customId === 'daily:pick_tames' || customId === 'daily:pick_chibis') {
-          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
-          const today = getUtcDateKey();
+          const [save, settings] = await Promise.all([
+            getOrCreateDefaultSave(env.DB, guildId, user.id),
+            getGuildSettings(env.DB, guildId),
+          ]);
+          const today = getCurrentResetDateKey(
+            new Date(),
+            settings.daily_reset_hour_utc,
+            settings.daily_reset_minute_utc
+          );
+          const nextResetIso = getNextResetIso(
+            new Date(),
+            settings.daily_reset_hour_utc,
+            settings.daily_reset_minute_utc
+          );
           const state = await getDailyDraftRoll(env.DB, save.save_id, today);
           if (!state) {
             return ephemeralMessage('Daily roll expired. Re-open Daily Roll.');
@@ -454,13 +500,25 @@ export default {
             return ephemeralMessage('Daily roll updated.');
           }
           return jsonResponse(
-            buildDailyRollResponse(updated, 7, notes.join('\n'))
+            buildDailyRollResponse(updated, 7, notes.join('\n'), nextResetIso)
           );
         }
 
         if (customId === 'nav:pursuits') {
-          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
-          const today = getUtcDateKey();
+          const [save, settings] = await Promise.all([
+            getOrCreateDefaultSave(env.DB, guildId, user.id),
+            getGuildSettings(env.DB, guildId),
+          ]);
+          const today = getCurrentResetDateKey(
+            new Date(),
+            settings.daily_reset_hour_utc,
+            settings.daily_reset_minute_utc
+          );
+          const nextResetIso = getNextResetIso(
+            new Date(),
+            settings.daily_reset_hour_utc,
+            settings.daily_reset_minute_utc
+          );
           const weekKey = getUtcWeekKey();
           const completed = await getCompletedPursuitKeys(env.DB, save.save_id);
           const regulars = getRegularPursuits();
@@ -475,12 +533,16 @@ export default {
               weeklyDone: completed.has(`weekly:${weekKey}`),
               regularCompletedCount,
               regularTotalCount: regulars.length,
+              nextResetIso,
             })
           );
         }
 
         if (customId === 'pursuit:daily_complete') {
-          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const [save, settings] = await Promise.all([
+            getOrCreateDefaultSave(env.DB, guildId, user.id),
+            getGuildSettings(env.DB, guildId),
+          ]);
           const daily = getTodaysDailyPursuit();
           if (!daily) {
             return ephemeralMessage('No daily pursuit scheduled for today.');
@@ -503,7 +565,16 @@ export default {
               );
             }
           }
-          const today = getUtcDateKey();
+          const today = getCurrentResetDateKey(
+            new Date(),
+            settings.daily_reset_hour_utc,
+            settings.daily_reset_minute_utc
+          );
+          const nextResetIso = getNextResetIso(
+            new Date(),
+            settings.daily_reset_hour_utc,
+            settings.daily_reset_minute_utc
+          );
           const weekKey = getUtcWeekKey();
           const completed = await getCompletedPursuitKeys(env.DB, save.save_id);
           const regulars = getRegularPursuits();
@@ -517,18 +588,31 @@ export default {
                 completed.has(`regular:${p.pursuit_id}`)
               ).length,
               regularTotalCount: regulars.length,
+              nextResetIso,
               note: notes.join('\n'),
             })
           );
         }
 
         if (customId === 'pursuit:weekly_complete') {
-          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const [save, settings] = await Promise.all([
+            getOrCreateDefaultSave(env.DB, guildId, user.id),
+            getGuildSettings(env.DB, guildId),
+          ]);
           const result = await completeWeeklyPursuit(env.DB, save.save_id);
           const note = result.alreadyCompleted
             ? 'ℹ️ Weekly pursuit already completed this week.'
             : `✅ Completed Weekly Pursuit! Received **${result.cardReward}**.`;
-          const today = getUtcDateKey();
+          const today = getCurrentResetDateKey(
+            new Date(),
+            settings.daily_reset_hour_utc,
+            settings.daily_reset_minute_utc
+          );
+          const nextResetIso = getNextResetIso(
+            new Date(),
+            settings.daily_reset_hour_utc,
+            settings.daily_reset_minute_utc
+          );
           const weekKey = getUtcWeekKey();
           const completed = await getCompletedPursuitKeys(env.DB, save.save_id);
           const regulars = getRegularPursuits();
@@ -542,6 +626,7 @@ export default {
                 completed.has(`regular:${p.pursuit_id}`)
               ).length,
               regularTotalCount: regulars.length,
+              nextResetIso,
               note,
             })
           );
@@ -721,6 +806,24 @@ export default {
           if (!admin) {
             return ephemeralMessage(
               'You do not have server admin permission for this action.'
+            );
+          }
+          if (customId === 'admin:modal_reset_time') {
+            const match = rawValue.trim().match(/^(\d{1,2}):(\d{2})$/);
+            if (!match) {
+              return ephemeralMessage(
+                '❌ Invalid format. Please enter time as `HH:MM` (e.g. `00:00` or `05:30`).'
+              );
+            }
+            const hour = Number.parseInt(match[1], 10);
+            const minute = Number.parseInt(match[2], 10);
+            await setGuildDailyResetTime(env.DB, guildId, hour, minute);
+            return jsonResponse(
+              buildAdminPlaceholderResponse(
+                hour,
+                minute,
+                `✅ Daily reset time updated to **${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} UTC**.`
+              )
             );
           }
           return ephemeralMessage(

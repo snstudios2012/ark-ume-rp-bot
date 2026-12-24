@@ -1,5 +1,10 @@
 import type { SaveSlot } from '../db/saves';
 import { EPHEMERAL_COMPONENTS_V2 } from './flags';
+import {
+  formatLocalTimestamp,
+  formatResetTimeLabel,
+  getNextResetIso,
+} from './time';
 
 export function buildSavesResponse(saves: SaveSlot[], responseType: 4 | 7 = 7) {
   const slotMap = new Map<number, SaveSlot>();
@@ -271,7 +276,21 @@ export function buildSaveNameModal(
   };
 }
 
-export function buildAdminPlaceholderResponse() {
+export function buildAdminPlaceholderResponse(
+  dailyResetHourUtc = 0,
+  dailyResetMinuteUtc = 0,
+  note?: string
+) {
+  const nextResetIso = getNextResetIso(
+    new Date(),
+    dailyResetHourUtc,
+    dailyResetMinuteUtc
+  );
+  const resetLabel = formatResetTimeLabel(
+    dailyResetHourUtc,
+    dailyResetMinuteUtc
+  );
+
   return {
     type: 7,
     data: {
@@ -285,7 +304,9 @@ export function buildAdminPlaceholderResponse() {
               type: 10,
               content:
                 `## 🛡️ Server Admin Panel\n` +
-                `Server admin tools and custom **RP Admin Role** selection will be wired up here.`,
+                `**Daily Reset Time:** ${formatLocalTimestamp(nextResetIso, 't')} daily (${formatLocalTimestamp(nextResetIso, 'R')}) *(stored as ${resetLabel} UTC)*\n` +
+                `Applies to all daily resets on this server (Daily Pursuits, Daily Draft Roll, etc.).` +
+                (note ? `\n\n${note}` : ''),
             },
             {
               type: 14,
@@ -298,10 +319,47 @@ export function buildAdminPlaceholderResponse() {
                 {
                   type: 2,
                   style: 1,
+                  label: 'Set Daily Reset Time',
+                  custom_id: 'admin:set_reset_time',
+                },
+                {
+                  type: 2,
+                  style: 2,
                   label: '← Back to Dashboard',
                   custom_id: 'nav:dashboard',
                 },
               ],
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+export function buildDailyResetModal(
+  currentHourUtc = 0,
+  currentMinuteUtc = 0
+) {
+  return {
+    type: 9, // MODAL
+    data: {
+      custom_id: 'admin:modal_reset_time',
+      title: 'Set Server Daily Reset Time',
+      components: [
+        {
+          type: 1,
+          components: [
+            {
+              type: 4, // TextInput
+              custom_id: 'reset_time_utc',
+              label: 'Reset Time in HH:MM (UTC, 00:00-23:59)',
+              style: 1,
+              min_length: 4,
+              max_length: 5,
+              required: true,
+              value: formatResetTimeLabel(currentHourUtc, currentMinuteUtc),
+              placeholder: '00:00',
             },
           ],
         },
