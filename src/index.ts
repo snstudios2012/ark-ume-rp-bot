@@ -57,6 +57,7 @@ import {
 import { verifyDiscordSignature } from './discord/verify';
 import {
   drawFromPool,
+  getAllCards,
   getCardByName,
   getPoolOptionsForCategory,
   redeemNormalCard,
@@ -90,6 +91,11 @@ import {
   MAX_STARTER_REROLLS,
   rollStarterTame,
 } from './game/starter-kit';
+import {
+  buildAdminCardSelectResponse,
+  buildAdminCurrencyForUserModal,
+  buildAdminUserSelectResponse,
+} from './ui/admin-select';
 import {
   buildCardRedeemedResponse,
   buildSelectorPageResponse,
@@ -282,13 +288,91 @@ export default {
             );
           }
           if (customId === 'admin:currency') {
-            return jsonResponse(buildAdminCurrencyModal());
+            return jsonResponse(
+              buildAdminUserSelectResponse(
+                'currency',
+                'Adjust Coins / Essence',
+                'Select a server member from the dropdown below:'
+              )
+            );
           }
           if (customId === 'admin:grant_card') {
-            return jsonResponse(buildAdminGrantCardModal());
+            return jsonResponse(
+              buildAdminUserSelectResponse(
+                'card',
+                'Grant Card',
+                'Select a server member to grant a card to:'
+              )
+            );
           }
           if (customId === 'admin:grant_all_cards') {
-            return jsonResponse(buildAdminGrantAllCardsModal());
+            return jsonResponse(
+              buildAdminUserSelectResponse(
+                'all_cards',
+                'Grant ALL Cards',
+                'Select a server member to grant 1× of every card in `cardDB.json`:'
+              )
+            );
+          }
+          if (customId.startsWith('admin:pick_user:')) {
+            const action = customId.split(':')[2] ?? '';
+            const targetUserId = interaction.data?.values?.[0] ?? '';
+            if (!targetUserId) {
+              return ephemeralMessage('No user selected.');
+            }
+            if (action === 'currency') {
+              return jsonResponse(buildAdminCurrencyForUserModal(targetUserId));
+            }
+            if (action === 'card') {
+              return jsonResponse(buildAdminCardSelectResponse(targetUserId, 0));
+            }
+            if (action === 'all_cards') {
+              const res = await adminGrantAllCards(
+                env.DB,
+                guildId,
+                targetUserId,
+                1
+              );
+              return jsonResponse(
+                buildAdminPlaceholderResponse(
+                  settings.daily_reset_hour_utc,
+                  settings.daily_reset_minute_utc,
+                  `✅ Granted **1×** of all **${res.count}** cards to <@${targetUserId}> (**${res.saveName}**).`
+                )
+              );
+            }
+          }
+          if (customId.startsWith('admin:card_page:')) {
+            const parts = customId.split(':');
+            const targetUserId = parts[2] ?? '';
+            const page = Number.parseInt(parts[3] ?? '0', 10) || 0;
+            return jsonResponse(buildAdminCardSelectResponse(targetUserId, page));
+          }
+          if (customId.startsWith('admin:pick_card:')) {
+            const parts = customId.split(':');
+            const targetUserId = parts[2] ?? '';
+            const cardIndex = Number.parseInt(
+              interaction.data?.values?.[0] ?? '-1',
+              10
+            );
+            const card = getAllCards()[cardIndex];
+            if (!card) {
+              return ephemeralMessage('Card not found.');
+            }
+            const res = await adminGrantCard(
+              env.DB,
+              guildId,
+              targetUserId,
+              card.card_name,
+              1
+            );
+            return jsonResponse(
+              buildAdminPlaceholderResponse(
+                settings.daily_reset_hour_utc,
+                settings.daily_reset_minute_utc,
+                res.message
+              )
+            );
           }
           return ephemeralMessage(
             `Admin action \`${customId}\` is not yet implemented.`
@@ -863,7 +947,11 @@ export default {
           );
         }
 
-        if (customId === 'nav:inventory' || customId.startsWith('inv:tab:')) {
+        if (
+          customId === 'nav:inventory' ||
+          customId.startsWith('inv:tab:') ||
+          customId.startsWith('inv:page:')
+        ) {
           const parts = customId.split(':');
           const tab: InventoryTab =
             parts[2] === 'tames'
@@ -1357,7 +1445,13 @@ export default {
           const targetUserId = fieldMap.get('target_user_id') || user.id;
           const settings = await getGuildSettings(env.DB, guildId);
 
-          if (customId === 'admin:modal_currency') {
+          if (
+            customId === 'admin:modal_currency' ||
+            customId.startsWith('admin:modal_cur:')
+          ) {
+            const modalTargetId = customId.startsWith('admin:modal_cur:')
+              ? customId.split(':')[2] ?? user.id
+              : targetUserId;
             const currencyRaw = (fieldMap.get('currency') ?? 'evo_coins').toLowerCase();
             const currency =
               currencyRaw.includes('primal') || currencyRaw.includes('essence')
@@ -1370,7 +1464,7 @@ export default {
             const res = await adminAdjustCurrency(
               env.DB,
               guildId,
-              targetUserId,
+              modalTargetId,
               currency,
               amount
             );
@@ -1380,7 +1474,7 @@ export default {
               buildAdminPlaceholderResponse(
                 settings.daily_reset_hour_utc,
                 settings.daily_reset_minute_utc,
-                `✅ Updated <@${targetUserId}> (**${res.saveName}**): **${amount > 0 ? `+${amount}` : amount} ${label}** → New balance: **${res.newBalance.toLocaleString()}**`
+                `✅ Updated <@${modalTargetId}> (**${res.saveName}**): **${amount > 0 ? `+${amount}` : amount} ${label}** → New balance: **${res.newBalance.toLocaleString()}**`
               )
             );
           }

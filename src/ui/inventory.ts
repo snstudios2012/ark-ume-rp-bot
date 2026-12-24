@@ -67,7 +67,7 @@ export function buildInventoryResponse(params: {
       type: 2,
       style: 2,
       label: '← Prev',
-      custom_id: `inv:tab:${params.tab}:${safePage - 1}`,
+      custom_id: `inv:page:${params.tab}:${safePage - 1}`,
     });
   }
   if (safePage < totalPages - 1) {
@@ -75,7 +75,7 @@ export function buildInventoryResponse(params: {
       type: 2,
       style: 2,
       label: 'Next →',
-      custom_id: `inv:tab:${params.tab}:${safePage + 1}`,
+      custom_id: `inv:page:${params.tab}:${safePage + 1}`,
     });
   }
 
