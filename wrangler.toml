@@ -1,7 +1,8 @@
 name = "ark-rp-bot"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
-
+"vars": {
+    "DISCORD_PUBLIC_KEY": "93fbe08e52bddc9837e92f26e259aa7e44ed832294ff54eb978c2f9b425d4943"
 [[d1_databases]]
 binding = "DB"
 database_name = "ark-rp-db"
