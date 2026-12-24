@@ -22,6 +22,12 @@ const sampleSave: SaveSlot = {
   evo_coins: 100,
   primal_essence: 50,
   streak: 3,
+  difficulty_value: 5,
+  starter_kit_state: 'completed',
+  starter_kit_map_id: 'map_island',
+  starter_kit_rerolls_used: 0,
+  starter_kit_tame_id: 'tame_stego',
+  starter_draft_completed: 1,
   created_at: '2026-12-24T00:00:00Z',
   updated_at: '2026-12-24T00:00:00Z',
 };

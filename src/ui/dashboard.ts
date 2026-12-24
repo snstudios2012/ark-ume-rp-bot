@@ -1,4 +1,5 @@
 import type { SaveSlot } from '../db/saves';
+import { calculateMaxWildLevel, calculateQuality } from '../game/quality';
 import { EPHEMERAL_COMPONENTS_V2 } from './flags';
 
 export function buildDashboardResponse(
@@ -37,6 +38,71 @@ export function buildDashboardResponse(
     });
   }
 
+  const statsLines = [
+    `**Active Save:** Slot ${save.slot_number} — *${save.name}*`,
+  ];
+  if (save.difficulty_value !== null) {
+    const quality = calculateQuality(save.difficulty_value);
+    const maxWild = calculateMaxWildLevel(save.difficulty_value);
+    statsLines.push(
+      `**Difficulty:** ${save.difficulty_value} (Max Wild: ${maxWild} | Quality: ${quality})`
+    );
+  } else {
+    statsLines.push(`**Difficulty:** *Not set yet*`);
+  }
+  statsLines.push(
+    `**Evo Coins:** ${save.evo_coins.toLocaleString()}`,
+    `**Primal Essence:** ${save.primal_essence.toLocaleString()}`,
+    `**Day Streak:** ${save.streak} 🔥`
+  );
+
+  const row1Components: Array<Record<string, unknown>> = [
+    {
+      type: 2,
+      style: 1,
+      label: 'Daily Roll',
+      custom_id: 'nav:daily_roll',
+    },
+    {
+      type: 2,
+      style: 2,
+      label: 'Pursuits',
+      custom_id: 'nav:pursuits',
+    },
+    {
+      type: 2,
+      style: 2,
+      label: 'Supply Crate',
+      custom_id: 'nav:supply_crate',
+    },
+  ];
+
+  if (save.difficulty_value === null) {
+    row1Components.push({
+      type: 2,
+      style: 3,
+      label: 'Set Difficulty',
+      custom_id: 'onboard:difficulty',
+    });
+  } else if (
+    save.starter_kit_state === 'pending' ||
+    save.starter_kit_state === 'accepted'
+  ) {
+    row1Components.push({
+      type: 2,
+      style: 3,
+      label: 'Starter Kit',
+      custom_id: 'onboard:kit_open',
+    });
+  } else if (save.starter_draft_completed === 0) {
+    row1Components.push({
+      type: 2,
+      style: 3,
+      label: 'Starter Draft',
+      custom_id: 'onboard:draft_open',
+    });
+  }
+
   return {
     type: responseType,
     data: {
@@ -57,12 +123,7 @@ export function buildDashboardResponse(
             },
             {
               type: 10, // TextDisplay
-              content: [
-                `**Active Save:** Slot ${save.slot_number} — *${save.name}*`,
-                `**Evo Coins:** ${save.evo_coins.toLocaleString()}`,
-                `**Primal Essence:** ${save.primal_essence.toLocaleString()}`,
-                `**Day Streak:** ${save.streak} 🔥`,
-              ].join('\n'),
+              content: statsLines.join('\n'),
             },
             {
               type: 14, // Separator
@@ -71,26 +132,7 @@ export function buildDashboardResponse(
             },
             {
               type: 1, // ActionRow 1
-              components: [
-                {
-                  type: 2,
-                  style: 1,
-                  label: 'Daily Roll',
-                  custom_id: 'nav:daily_roll',
-                },
-                {
-                  type: 2,
-                  style: 2,
-                  label: 'Pursuits',
-                  custom_id: 'nav:pursuits',
-                },
-                {
-                  type: 2,
-                  style: 2,
-                  label: 'Supply Crate',
-                  custom_id: 'nav:supply_crate',
-                },
-              ],
+              components: row1Components,
             },
             {
               type: 1, // ActionRow 2

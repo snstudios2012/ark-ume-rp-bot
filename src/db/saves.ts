@@ -1,3 +1,5 @@
+export type StarterKitState = 'pending' | 'accepted' | 'denied' | 'completed';
+
 export interface SaveSlot {
   save_id: string;
   guild_id: string;
@@ -8,12 +10,26 @@ export interface SaveSlot {
   evo_coins: number;
   primal_essence: number;
   streak: number;
+  difficulty_value: number | null;
+  starter_kit_state: StarterKitState;
+  starter_kit_map_id: string | null;
+  starter_kit_rerolls_used: number;
+  starter_kit_tame_id: string | null;
+  starter_draft_completed: number;
   created_at: string;
   updated_at: string;
 }
 
 const MAX_SLOTS = 3;
 const MAX_NAME_LENGTH = 32;
+
+const SAVE_COLUMNS = `
+  save_id, guild_id, user_id, slot_number, name, is_active,
+  evo_coins, primal_essence, streak,
+  difficulty_value, starter_kit_state, starter_kit_map_id,
+  starter_kit_rerolls_used, starter_kit_tame_id, starter_draft_completed,
+  created_at, updated_at
+`;
 
 export function sanitizeSaveName(rawName: string): string {
   const trimmed = rawName.trim().replace(/\s+/g, ' ');
@@ -30,8 +46,7 @@ export async function getSaves(
 ): Promise<SaveSlot[]> {
   const result = await db
     .prepare(
-      `SELECT save_id, guild_id, user_id, slot_number, name, is_active,
-              evo_coins, primal_essence, streak, created_at, updated_at
+      `SELECT ${SAVE_COLUMNS}
        FROM saves
        WHERE guild_id = ?1 AND user_id = ?2
        ORDER BY slot_number ASC`
@@ -94,12 +109,7 @@ export async function createSave(
     .run();
 
   const created = await db
-    .prepare(
-      `SELECT save_id, guild_id, user_id, slot_number, name, is_active,
-              evo_coins, primal_essence, streak, created_at, updated_at
-       FROM saves
-       WHERE save_id = ?1`
-    )
+    .prepare(`SELECT ${SAVE_COLUMNS} FROM saves WHERE save_id = ?1`)
     .bind(saveId)
     .first<SaveSlot>();
 
@@ -183,12 +193,17 @@ export async function deleteSave(
     throw new Error('Save slot not found.');
   }
 
-  await db
-    .prepare(
-      `DELETE FROM saves WHERE save_id = ?1 AND guild_id = ?2 AND user_id = ?3`
-    )
-    .bind(saveId, guildId, userId)
-    .run();
+  await db.batch([
+    db.prepare(`DELETE FROM licenses WHERE save_id = ?1`).bind(saveId),
+    db
+      .prepare(`DELETE FROM starter_draft_rolls WHERE save_id = ?1`)
+      .bind(saveId),
+    db
+      .prepare(
+        `DELETE FROM saves WHERE save_id = ?1 AND guild_id = ?2 AND user_id = ?3`
+      )
+      .bind(saveId, guildId, userId),
+  ]);
 
   if (target.is_active === 1) {
     const remaining = await getSaves(db, guildId, userId);
@@ -196,4 +211,100 @@ export async function deleteSave(
       await switchActiveSave(db, guildId, userId, remaining[0].save_id);
     }
   }
+}
+
+export async function resetSave(
+  db: D1Database,
+  guildId: string,
+  userId: string,
+  saveId: string
+): Promise<void> {
+  const target = await db
+    .prepare(
+      `SELECT save_id FROM saves WHERE save_id = ?1 AND guild_id = ?2 AND user_id = ?3`
+    )
+    .bind(saveId, guildId, userId)
+    .first<{ save_id: string }>();
+
+  if (!target) {
+    throw new Error('Save slot not found.');
+  }
+
+  await db.batch([
+    db.prepare(`DELETE FROM licenses WHERE save_id = ?1`).bind(saveId),
+    db
+      .prepare(`DELETE FROM starter_draft_rolls WHERE save_id = ?1`)
+      .bind(saveId),
+    db
+      .prepare(
+        `UPDATE saves
+         SET evo_coins = 0,
+             primal_essence = 0,
+             streak = 0,
+             difficulty_value = NULL,
+             starter_kit_state = 'pending',
+             starter_kit_map_id = NULL,
+             starter_kit_rerolls_used = 0,
+             starter_kit_tame_id = NULL,
+             starter_draft_completed = 0,
+             updated_at = datetime('now')
+         WHERE save_id = ?1 AND guild_id = ?2 AND user_id = ?3`
+      )
+      .bind(saveId, guildId, userId),
+  ]);
+}
+
+export async function setSaveDifficulty(
+  db: D1Database,
+  guildId: string,
+  userId: string,
+  saveId: string,
+  difficultyValue: number
+): Promise<void> {
+  if (!Number.isFinite(difficultyValue) || difficultyValue <= 0) {
+    throw new Error('Difficulty value must be a positive number.');
+  }
+
+  await db
+    .prepare(
+      `UPDATE saves
+       SET difficulty_value = ?1, updated_at = datetime('now')
+       WHERE save_id = ?2 AND guild_id = ?3 AND user_id = ?4`
+    )
+    .bind(difficultyValue, saveId, guildId, userId)
+    .run();
+}
+
+export async function updateStarterKit(
+  db: D1Database,
+  guildId: string,
+  userId: string,
+  saveId: string,
+  updates: {
+    state: StarterKitState;
+    mapId?: string | null;
+    rerollsUsed?: number;
+    tameId?: string | null;
+  }
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE saves
+       SET starter_kit_state = ?1,
+           starter_kit_map_id = ?2,
+           starter_kit_rerolls_used = ?3,
+           starter_kit_tame_id = ?4,
+           updated_at = datetime('now')
+       WHERE save_id = ?5 AND guild_id = ?6 AND user_id = ?7`
+    )
+    .bind(
+      updates.state,
+      updates.mapId ?? null,
+      updates.rerollsUsed ?? 0,
+      updates.tameId ?? null,
+      saveId,
+      guildId,
+      userId
+    )
+    .run();
 }

@@ -1,10 +1,19 @@
 import {
+  completeStarterDraftRoll,
+  getStarterDraftRoll,
+  saveStarterDraftRoll,
+  unlockLicenses,
+} from './db/licenses';
+import {
   createSave,
   deleteSave,
   getOrCreateDefaultSave,
   getSaves,
   renameSave,
+  resetSave,
+  setSaveDifficulty,
   switchActiveSave,
+  updateStarterKit,
 } from './db/saves';
 import {
   isAdminCustomId,
@@ -12,11 +21,31 @@ import {
   isServerAdmin,
 } from './discord/permissions';
 import { verifyDiscordSignature } from './discord/verify';
+import {
+  getTameById,
+  rollStarterDraftOptions,
+  type TameEntry,
+} from './game/starter-draft';
+import {
+  getStarterMaps,
+  MAX_STARTER_REROLLS,
+  rollStarterTame,
+} from './game/starter-kit';
 import { buildDashboardResponse } from './ui/dashboard';
 import { EPHEMERAL_FLAG } from './ui/flags';
 import {
+  buildDifficultyModal,
+  buildStarterDraftResponse,
+  buildStarterKitCodesResponse,
+  buildStarterKitDenyConfirmResponse,
+  buildStarterKitMapSelectResponse,
+  buildStarterKitOfferResponse,
+  buildStarterKitRollResponse,
+} from './ui/onboarding';
+import {
   buildAdminPlaceholderResponse,
   buildDeleteConfirmResponse,
+  buildResetConfirmResponse,
   buildSaveNameModal,
   buildSavesResponse,
 } from './ui/saves';
@@ -218,6 +247,179 @@ export default {
           return jsonResponse(buildSavesResponse(saves, 7));
         }
 
+        if (customId.startsWith('save:reset_ask:')) {
+          const saveId = customId.split(':')[2] ?? '';
+          const saves = await getSaves(env.DB, guildId, user.id);
+          const target = saves.find((s) => s.save_id === saveId);
+          if (!target) {
+            return ephemeralMessage('Save slot not found.');
+          }
+          return jsonResponse(buildResetConfirmResponse(target));
+        }
+
+        if (customId.startsWith('save:reset_confirm:')) {
+          const saveId = customId.split(':')[2] ?? '';
+          await resetSave(env.DB, guildId, user.id, saveId);
+          const saves = await getSaves(env.DB, guildId, user.id);
+          return jsonResponse(buildSavesResponse(saves, 7));
+        }
+
+        if (customId === 'onboard:difficulty') {
+          return jsonResponse(buildDifficultyModal());
+        }
+
+        if (customId === 'onboard:kit_open') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          if (save.starter_kit_state === 'denied') {
+            return ephemeralMessage(
+              'Starter Kit was denied and is permanently unavailable for this save slot.'
+            );
+          }
+          if (save.starter_kit_tame_id) {
+            return jsonResponse(buildStarterKitRollResponse(save));
+          }
+          if (save.starter_kit_state === 'accepted') {
+            return jsonResponse(buildStarterKitMapSelectResponse());
+          }
+          return jsonResponse(buildStarterKitOfferResponse(save));
+        }
+
+        if (customId === 'onboard:kit_accept') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          if (save.starter_kit_state === 'denied') {
+            return ephemeralMessage(
+              'Starter Kit was denied and is permanently unavailable for this save slot.'
+            );
+          }
+          await updateStarterKit(env.DB, guildId, user.id, save.save_id, {
+            state: 'accepted',
+          });
+          return jsonResponse(buildStarterKitMapSelectResponse());
+        }
+
+        if (customId === 'onboard:kit_deny_ask') {
+          return jsonResponse(buildStarterKitDenyConfirmResponse());
+        }
+
+        if (customId === 'onboard:kit_deny_confirm') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          await updateStarterKit(env.DB, guildId, user.id, save.save_id, {
+            state: 'denied',
+          });
+          const updated = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const admin = await isServerAdmin(interaction, env.DB);
+          return jsonResponse(
+            buildDashboardResponse(updated, displayName, admin, 7)
+          );
+        }
+
+        if (customId === 'onboard:kit_map') {
+          const selected = interaction.data?.values?.[0] ?? 'random';
+          const maps = getStarterMaps();
+          const mapId =
+            selected === 'random'
+              ? maps[Math.floor(Math.random() * maps.length)].id
+              : selected;
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const tame = rollStarterTame(mapId);
+          await updateStarterKit(env.DB, guildId, user.id, save.save_id, {
+            state: 'accepted',
+            mapId,
+            rerollsUsed: 0,
+            tameId: tame.id,
+          });
+          const updated = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          return jsonResponse(buildStarterKitRollResponse(updated));
+        }
+
+        if (customId === 'onboard:kit_reroll') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          if (save.starter_kit_rerolls_used >= MAX_STARTER_REROLLS) {
+            return ephemeralMessage(
+              `No rerolls left (max ${MAX_STARTER_REROLLS}).`
+            );
+          }
+          if (!save.starter_kit_map_id) {
+            return jsonResponse(buildStarterKitMapSelectResponse());
+          }
+          const tame = rollStarterTame(
+            save.starter_kit_map_id,
+            save.starter_kit_tame_id
+          );
+          await updateStarterKit(env.DB, guildId, user.id, save.save_id, {
+            state: 'accepted',
+            mapId: save.starter_kit_map_id,
+            rerollsUsed: save.starter_kit_rerolls_used + 1,
+            tameId: tame.id,
+          });
+          const updated = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          return jsonResponse(buildStarterKitRollResponse(updated));
+        }
+
+        if (customId === 'onboard:kit_codes') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          return jsonResponse(buildStarterKitCodesResponse(save));
+        }
+
+        if (customId === 'onboard:kit_claim') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          if (save.starter_kit_tame_id) {
+            await unlockLicenses(env.DB, save.save_id, 'tame', [
+              save.starter_kit_tame_id,
+            ]);
+          }
+          await updateStarterKit(env.DB, guildId, user.id, save.save_id, {
+            state: 'completed',
+            mapId: save.starter_kit_map_id,
+            rerollsUsed: save.starter_kit_rerolls_used,
+            tameId: save.starter_kit_tame_id,
+          });
+          const updated = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const admin = await isServerAdmin(interaction, env.DB);
+          return jsonResponse(
+            buildDashboardResponse(updated, displayName, admin, 7)
+          );
+        }
+
+        if (customId === 'onboard:draft_open') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          if (save.starter_draft_completed === 1) {
+            return ephemeralMessage(
+              'You already completed the Starter Draft Roll for this save.'
+            );
+          }
+          let existing = await getStarterDraftRoll(env.DB, save.save_id);
+          if (!existing) {
+            const rolled = rollStarterDraftOptions(25);
+            const optionIds = rolled.map((t) => t.id);
+            await saveStarterDraftRoll(env.DB, save.save_id, optionIds);
+            existing = { optionIds, pickedIds: [] };
+          }
+          const options = existing.optionIds
+            .map((id) => getTameById(id))
+            .filter((t): t is TameEntry => Boolean(t));
+          return jsonResponse(buildStarterDraftResponse(options));
+        }
+
+        if (customId === 'onboard:draft_pick') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          if (save.starter_draft_completed === 1) {
+            return ephemeralMessage(
+              'Starter Draft Roll is already completed for this save.'
+            );
+          }
+          const picked = interaction.data?.values ?? [];
+          if (picked.length !== 5) {
+            return ephemeralMessage('Please select exactly 5 tame licenses.');
+          }
+          await completeStarterDraftRoll(env.DB, save.save_id, picked);
+          const updated = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const admin = await isServerAdmin(interaction, env.DB);
+          return jsonResponse(
+            buildDashboardResponse(updated, displayName, admin, 7)
+          );
+        }
+
         return ephemeralMessage(
           `Navigation button \`${customId || 'unknown'}\` is coming soon!`
         );
@@ -226,7 +428,7 @@ export default {
       // 5 = MODAL_SUBMIT
       if (interaction.type === 5) {
         const customId = interaction.data?.custom_id ?? '';
-        const rawName =
+        const rawValue =
           interaction.data?.components?.[0]?.components?.[0]?.value ?? '';
 
         if (isAdminCustomId(customId)) {
@@ -241,16 +443,32 @@ export default {
           );
         }
 
+        if (customId === 'modal:set_difficulty') {
+          const parsed = Number.parseFloat(rawValue.trim());
+          if (!Number.isFinite(parsed) || parsed <= 0) {
+            return ephemeralMessage(
+              '❌ Difficulty value must be a positive number (e.g. 5).'
+            );
+          }
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          await setSaveDifficulty(env.DB, guildId, user.id, save.save_id, parsed);
+          const updated = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const admin = await isServerAdmin(interaction, env.DB);
+          return jsonResponse(
+            buildDashboardResponse(updated, displayName, admin, 7)
+          );
+        }
+
         if (customId.startsWith('modal:save_create:')) {
           const slotNumber = Number.parseInt(customId.split(':')[2] ?? '', 10);
-          await createSave(env.DB, guildId, user.id, slotNumber, rawName);
+          await createSave(env.DB, guildId, user.id, slotNumber, rawValue);
           const saves = await getSaves(env.DB, guildId, user.id);
           return jsonResponse(buildSavesResponse(saves, 7));
         }
 
         if (customId.startsWith('modal:save_rename:')) {
           const saveId = customId.split(':')[2] ?? '';
-          await renameSave(env.DB, guildId, user.id, saveId, rawName);
+          await renameSave(env.DB, guildId, user.id, saveId, rawValue);
           const saves = await getSaves(env.DB, guildId, user.id);
           return jsonResponse(buildSavesResponse(saves, 7));
         }

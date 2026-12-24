@@ -18,9 +18,28 @@ export function createMockD1(): D1Database {
       evo_coins INTEGER NOT NULL DEFAULT 0,
       primal_essence INTEGER NOT NULL DEFAULT 0,
       streak INTEGER NOT NULL DEFAULT 0,
+      difficulty_value REAL NULL,
+      starter_kit_state TEXT NOT NULL DEFAULT 'pending',
+      starter_kit_map_id TEXT NULL,
+      starter_kit_rerolls_used INTEGER NOT NULL DEFAULT 0,
+      starter_kit_tame_id TEXT NULL,
+      starter_draft_completed INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       UNIQUE (guild_id, user_id, slot_number)
+    );
+    CREATE TABLE licenses (
+      save_id TEXT NOT NULL,
+      license_type TEXT NOT NULL CHECK (license_type IN ('tame', 'chibi')),
+      item_id TEXT NOT NULL,
+      unlocked_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (save_id, license_type, item_id)
+    );
+    CREATE TABLE starter_draft_rolls (
+      save_id TEXT PRIMARY KEY,
+      option_ids_json TEXT NOT NULL,
+      picked_ids_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
 

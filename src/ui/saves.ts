@@ -11,6 +11,7 @@ export function buildSavesResponse(saves: SaveSlot[], responseType: 4 | 7 = 7) {
   const createButtons: Array<Record<string, unknown>> = [];
   const switchOptions: Array<Record<string, unknown>> = [];
   const renameButtons: Array<Record<string, unknown>> = [];
+  const resetButtons: Array<Record<string, unknown>> = [];
   const deleteButtons: Array<Record<string, unknown>> = [];
 
   for (let slot = 1; slot <= 3; slot++) {
@@ -32,6 +33,12 @@ export function buildSavesResponse(saves: SaveSlot[], responseType: 4 | 7 = 7) {
         style: 2,
         label: `Rename #${slot}`,
         custom_id: `save:rename:${s.save_id}`,
+      });
+      resetButtons.push({
+        type: 2,
+        style: 2,
+        label: `Reset #${slot}`,
+        custom_id: `save:reset_ask:${s.save_id}`,
       });
       deleteButtons.push({
         type: 2,
@@ -99,6 +106,13 @@ export function buildSavesResponse(saves: SaveSlot[], responseType: 4 | 7 = 7) {
     });
   }
 
+  if (resetButtons.length > 0) {
+    containerComponents.push({
+      type: 1,
+      components: resetButtons,
+    });
+  }
+
   if (deleteButtons.length > 0) {
     containerComponents.push({
       type: 1,
@@ -163,6 +177,52 @@ export function buildDeleteConfirmResponse(save: SaveSlot) {
                   style: 4,
                   label: `Yes, Delete "${save.name.slice(0, 20)}"`,
                   custom_id: `save:del_confirm:${save.save_id}`,
+                },
+                {
+                  type: 2,
+                  style: 2,
+                  label: 'Cancel',
+                  custom_id: 'nav:saves',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+export function buildResetConfirmResponse(save: SaveSlot) {
+  return {
+    type: 7,
+    data: {
+      flags: EPHEMERAL_COMPONENTS_V2,
+      components: [
+        {
+          type: 17,
+          accent_color: 0xe67e22,
+          components: [
+            {
+              type: 10,
+              content:
+                `## ⚠️ Confirm Reset Save\n` +
+                `Are you sure you want to **reset** **Slot ${save.slot_number} — ${save.name}**?\n` +
+                `Currencies, streak, difficulty, starter kit, draft roll, and licenses for this slot will be wiped.`,
+            },
+            {
+              type: 14,
+              divider: true,
+              spacing: 1,
+            },
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 4,
+                  label: `Yes, Reset "${save.name.slice(0, 20)}"`,
+                  custom_id: `save:reset_confirm:${save.save_id}`,
                 },
                 {
                   type: 2,
