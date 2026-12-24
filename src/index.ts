@@ -86,7 +86,7 @@ import {
   buildPursuitsHubResponse,
   buildRegularPursuitsResponse,
 } from './ui/pursuits';
-import { buildShopResponse } from './ui/shop';
+import { buildShopConfirmResponse, buildShopResponse } from './ui/shop';
 import {
   buildAdminPlaceholderResponse,
   buildDailyResetModal,
@@ -756,7 +756,35 @@ export default {
           );
         }
 
-        if (customId.startsWith('shop:buy:')) {
+        if (customId.startsWith('shop:buy_ask:')) {
+          const parts = customId.split(':');
+          const itemId = parts[2] ?? '';
+          const currency: ShopCurrency =
+            parts[3] === 'primal_essence' ? 'primal_essence' : 'evo_coins';
+          const page = Number.parseInt(parts[4] ?? '0', 10) || 0;
+          const item = getShopItemById(itemId);
+          if (!item) {
+            return ephemeralMessage('Shop item not found.');
+          }
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const chibiIds = await getOwnedChibiIds(env.DB, save.save_id);
+          const passives = calculateChibiPassives(
+            chibiIds,
+            save.streak_shields_used,
+            save.free_rerolls_used
+          );
+          return jsonResponse(
+            buildShopConfirmResponse({
+              save,
+              item,
+              currency,
+              discountPct: passives.shopDiscountPct,
+              page,
+            })
+          );
+        }
+
+        if (customId.startsWith('shop:buy_confirm:')) {
           const parts = customId.split(':');
           const itemId = parts[2] ?? '';
           const currency: ShopCurrency =
@@ -775,6 +803,13 @@ export default {
             updated.streak_shields_used,
             updated.free_rerolls_used
           );
+          const balanceLabel =
+            currency === 'evo_coins'
+              ? `${updated.evo_coins.toLocaleString()} Evo Coins`
+              : `${updated.primal_essence.toLocaleString()} Primal Essence`;
+          const note = result.ok
+            ? `${result.message}\nNew balance: **${balanceLabel}**`
+            : result.message;
           return jsonResponse(
             buildShopResponse({
               save: updated,
@@ -782,7 +817,7 @@ export default {
               currency,
               discountPct: passives.shopDiscountPct,
               page,
-              note: result.message,
+              note,
             })
           );
         }

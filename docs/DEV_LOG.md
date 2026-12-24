@@ -71,6 +71,7 @@
 
 ## Future Additions (User Suggestions & Deferred)
 - [ ] **Global Leaderboards** *(user suggestion)* — Cross-server / global rankings (Evo Coins, Primal Essence, Streaks, Pursuits completed).
+- [ ] **Shop Management (Admin/Dynamic)** *(user suggestion)* — A way to update shop prices, add/remove cards from the shop, and manage catalog items without code changes.
 - [ ] **Individual Resource Selling** *(deferred in `FINAL_RULESHEET.md` §12)* — Selling individual items from `resourceLibrary.json` (49 items) in the Evo Coin shop.
 
 ---

@@ -36,7 +36,7 @@ export function buildShopResponse(params: {
     type: 2,
     style: 3,
     label: `Buy #${idx + 1}`,
-    custom_id: `shop:buy:${item.id}:${params.currency}:${safePage}`,
+    custom_id: `shop:buy_ask:${item.id}:${params.currency}:${safePage}`,
   }));
 
   const navButtons: Array<Record<string, unknown>> = [
@@ -117,6 +117,73 @@ export function buildShopResponse(params: {
           type: 17,
           accent_color: isCoins ? 0xf1c40f : 0x9b59b6,
           components: containerComponents,
+        },
+      ],
+    },
+  };
+}
+
+export function buildShopConfirmResponse(params: {
+  save: SaveSlot;
+  item: ShopItem;
+  currency: ShopCurrency;
+  discountPct: number;
+  page: number;
+}) {
+  const isCoins = params.currency === 'evo_coins';
+  const currencyLabel = isCoins ? 'Evo Coins' : 'Primal Essence';
+  const balance = isCoins ? params.save.evo_coins : params.save.primal_essence;
+  const finalCost = getDiscountedCost(params.item.cost, params.discountPct);
+  const afterBalance = balance - finalCost;
+
+  const summary =
+    balance < finalCost
+      ? `❌ Not enough **${currencyLabel}**. You need **${finalCost.toLocaleString()}**, but only have **${balance.toLocaleString()}**.`
+      : `Are you sure you want to buy **${params.item.name}** for **${finalCost.toLocaleString()} ${currencyLabel}**` +
+        (params.discountPct > 0 ? ` *(${params.discountPct}% Rare Chibi discount applied)*` : '') +
+        `?\n\n` +
+        `Balance: **${balance.toLocaleString()}** → **${afterBalance.toLocaleString()} ${currencyLabel}**\n` +
+        `Reward: **${params.item.rewardItem}** (sent to Inventory)`;
+
+  const buttons: Array<Record<string, unknown>> = [];
+  if (balance >= finalCost) {
+    buttons.push({
+      type: 2,
+      style: 3,
+      label: `Confirm Buy (${finalCost})`,
+      custom_id: `shop:buy_confirm:${params.item.id}:${params.currency}:${params.page}`,
+    });
+  }
+  buttons.push({
+    type: 2,
+    style: 2,
+    label: 'Cancel',
+    custom_id: `shop:page:${params.currency}:${params.page}`,
+  });
+
+  return {
+    type: 7,
+    data: {
+      flags: EPHEMERAL_COMPONENTS_V2,
+      components: [
+        {
+          type: 17,
+          accent_color: balance < finalCost ? 0xe74c3c : 0x2ecc71,
+          components: [
+            {
+              type: 10,
+              content: `## 🛒 Confirm Purchase\n${summary}`,
+            },
+            {
+              type: 14,
+              divider: true,
+              spacing: 1,
+            },
+            {
+              type: 1,
+              components: buttons,
+            },
+          ],
         },
       ],
     },
