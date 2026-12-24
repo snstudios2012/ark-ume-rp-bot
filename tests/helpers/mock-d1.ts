@@ -41,6 +41,14 @@ export function createMockD1(): D1Database {
       picked_ids_json TEXT NOT NULL DEFAULT '[]',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+    CREATE TABLE code_vault (
+      vault_id TEXT PRIMARY KEY,
+      save_id TEXT NOT NULL,
+      label TEXT NOT NULL,
+      code TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      expires_at TEXT NOT NULL
+    );
   `);
 
   function makeStatement(sql: string, params: unknown[] = []) {

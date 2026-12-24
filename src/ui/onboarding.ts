@@ -231,12 +231,6 @@ export function buildStarterKitRollResponse(save: SaveSlot) {
       custom_id: 'onboard:kit_reroll',
     });
   }
-  actionButtons.push({
-    type: 2,
-    style: 2,
-    label: 'Show Spawn Codes',
-    custom_id: 'onboard:kit_codes',
-  });
 
   return {
     type: 7,
@@ -283,7 +277,10 @@ export function buildStarterKitRollResponse(save: SaveSlot) {
   };
 }
 
-export function buildStarterKitCodesResponse(save: SaveSlot) {
+export function buildStarterKitCodesResponse(
+  save: SaveSlot,
+  responseType: 4 | 7 = 4
+) {
   const diff = save.difficulty_value ?? 1;
   const tame = save.starter_kit_tame_id
     ? getStarterTameById(save.starter_kit_tame_id)
@@ -291,7 +288,7 @@ export function buildStarterKitCodesResponse(save: SaveSlot) {
   const stitched = getStitchedStarterKitCode(diff, tame);
 
   return {
-    type: 4,
+    type: responseType,
     data: {
       flags: EPHEMERAL_COMPONENTS_V2,
       components: [
@@ -302,8 +299,33 @@ export function buildStarterKitCodesResponse(save: SaveSlot) {
             {
               type: 10,
               content:
-                `## 📋 Starter Kit Spawn Codes\n` +
-                `\`\`\`\n${stitched}\n\`\`\``,
+                `## ✅ Starter Kit Claimed — Spawn Codes\n` +
+                `Tap the copy button on the code block below to copy it to your clipboard:\n` +
+                `\`\`\`\n${stitched}\n\`\`\`\n` +
+                `⚠️ **Important:** If you dismiss this panel before copying, you may miss it here—` +
+                `a backup has been saved in your **Code Vault** for **24 hours**!`,
+            },
+            {
+              type: 14,
+              divider: true,
+              spacing: 1,
+            },
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 1,
+                  label: 'Open Code Vault',
+                  custom_id: 'nav:vault',
+                },
+                {
+                  type: 2,
+                  style: 2,
+                  label: '← Dashboard',
+                  custom_id: 'nav:dashboard',
+                },
+              ],
             },
           ],
         },

@@ -55,8 +55,8 @@ describe('starter kit', () => {
     expect(gear.find((g) => g.id === 'armor_flak')?.code).toContain(
       String(quality)
     );
-    expect(gear.find((g) => g.id === 'ammo_tranq_arrows')?.code).toContain(
-      '100'
+    expect(gear.find((g) => g.id === 'ammo_tranq_arrows')?.code).toBe(
+      'cheat gfi Ammo_ArrowTranq 100 0 0'
     );
   });
 });

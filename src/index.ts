@@ -15,6 +15,7 @@ import {
   switchActiveSave,
   updateStarterKit,
 } from './db/saves';
+import { addCodeVaultEntry, getActiveCodeVaultEntries } from './db/vault';
 import {
   isAdminCustomId,
   isPanelOwner,
@@ -28,6 +29,8 @@ import {
 } from './game/starter-draft';
 import {
   getStarterMaps,
+  getStarterTameById,
+  getStitchedStarterKitCode,
   MAX_STARTER_REROLLS,
   rollStarterTame,
 } from './game/starter-kit';
@@ -49,6 +52,7 @@ import {
   buildSaveNameModal,
   buildSavesResponse,
 } from './ui/saves';
+import { buildCodeVaultResponse } from './ui/vault';
 
 export interface Env {
   DB: D1Database;
@@ -356,13 +360,29 @@ export default {
           return jsonResponse(buildStarterKitRollResponse(updated));
         }
 
+        if (customId === 'nav:vault') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const entries = await getActiveCodeVaultEntries(env.DB, save.save_id);
+          return jsonResponse(buildCodeVaultResponse(entries, 7));
+        }
+
         if (customId === 'onboard:kit_codes') {
           const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
-          return jsonResponse(buildStarterKitCodesResponse(save));
+          if (save.starter_kit_state !== 'completed') {
+            return ephemeralMessage(
+              'You must claim your Starter Kit before viewing the spawn codes.'
+            );
+          }
+          return jsonResponse(buildStarterKitCodesResponse(save, 4));
         }
 
         if (customId === 'onboard:kit_claim') {
           const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          if (save.starter_kit_state === 'denied') {
+            return ephemeralMessage(
+              'Starter Kit was denied and is permanently unavailable for this save slot.'
+            );
+          }
           if (save.starter_kit_tame_id) {
             await unlockLicenses(env.DB, save.save_id, 'tame', [
               save.starter_kit_tame_id,
@@ -375,10 +395,20 @@ export default {
             tameId: save.starter_kit_tame_id,
           });
           const updated = await getOrCreateDefaultSave(env.DB, guildId, user.id);
-          const admin = await isServerAdmin(interaction, env.DB);
-          return jsonResponse(
-            buildDashboardResponse(updated, displayName, admin, 7)
+          const tame = updated.starter_kit_tame_id
+            ? getStarterTameById(updated.starter_kit_tame_id)
+            : undefined;
+          const stitched = getStitchedStarterKitCode(
+            updated.difficulty_value ?? 1,
+            tame
           );
+          await addCodeVaultEntry(
+            env.DB,
+            updated.save_id,
+            `Starter Kit${tame ? ` (${tame.name})` : ''}`,
+            stitched
+          );
+          return jsonResponse(buildStarterKitCodesResponse(updated, 7));
         }
 
         if (customId === 'onboard:draft_open') {

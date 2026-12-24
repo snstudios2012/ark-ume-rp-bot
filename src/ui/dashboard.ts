@@ -27,6 +27,12 @@ export function buildDashboardResponse(
       label: 'Saves',
       custom_id: 'nav:saves',
     },
+    {
+      type: 2,
+      style: 2,
+      label: 'Code Vault',
+      custom_id: 'nav:vault',
+    },
   ];
 
   if (isAdmin) {
@@ -53,7 +59,7 @@ export function buildDashboardResponse(
   statsLines.push(
     `**Evo Coins:** ${save.evo_coins.toLocaleString()}`,
     `**Primal Essence:** ${save.primal_essence.toLocaleString()}`,
-    `**Day Streak:** ${save.streak} 🔥`
+    `**Daily Streak:** ${save.streak} 🔥`
   );
 
   const row1Components: Array<Record<string, unknown>> = [

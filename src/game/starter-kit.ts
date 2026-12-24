@@ -79,7 +79,7 @@ export function getStarterGearCodes(difficultyValue: number): Array<{
         return {
           id: e.id,
           name: `${e.name} (x100)`,
-          code: `cheat gfi ${e.spawn_blueprint} 100 ${quality} 0`,
+          code: `cheat gfi ${e.spawn_blueprint} 100 0 0`,
         };
       }
       const q = e.needs_math === 'quality' ? quality : 0;
