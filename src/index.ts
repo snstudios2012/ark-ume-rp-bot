@@ -100,105 +100,105 @@ export default {
     const guildId = interaction.guild_id ?? 'dm';
     const displayName = user.global_name ?? user.username;
 
-    // 2 = APPLICATION_COMMAND
-    if (interaction.type === 2 && interaction.data?.name === 'ark') {
-      const [save, admin] = await Promise.all([
-        getOrCreateDefaultSave(env.DB, guildId, user.id),
-        isServerAdmin(interaction, env.DB),
-      ]);
-      return jsonResponse(buildDashboardResponse(save, displayName, admin, 4));
-    }
-
-    // 3 = MESSAGE_COMPONENT
-    if (interaction.type === 3) {
-      const customId = interaction.data?.custom_id ?? '';
-
-      if (customId === 'nav:dashboard') {
+    try {
+      // 2 = APPLICATION_COMMAND
+      if (interaction.type === 2 && interaction.data?.name === 'ark') {
         const [save, admin] = await Promise.all([
           getOrCreateDefaultSave(env.DB, guildId, user.id),
           isServerAdmin(interaction, env.DB),
         ]);
-        return jsonResponse(buildDashboardResponse(save, displayName, admin, 7));
+        return jsonResponse(buildDashboardResponse(save, displayName, admin, 4));
       }
 
-      if (customId === 'nav:saves') {
-        const saves = await getSaves(env.DB, guildId, user.id);
-        return jsonResponse(buildSavesResponse(saves, 7));
-      }
+      // 3 = MESSAGE_COMPONENT
+      if (interaction.type === 3) {
+        const customId = interaction.data?.custom_id ?? '';
 
-      if (customId === 'nav:admin') {
-        const admin = await isServerAdmin(interaction, env.DB);
-        if (!admin) {
-          return ephemeralMessage('You do not have Server Admin permissions.');
+        if (customId === 'nav:dashboard') {
+          const [save, admin] = await Promise.all([
+            getOrCreateDefaultSave(env.DB, guildId, user.id),
+            isServerAdmin(interaction, env.DB),
+          ]);
+          return jsonResponse(buildDashboardResponse(save, displayName, admin, 7));
         }
-        return jsonResponse(buildAdminPlaceholderResponse());
-      }
 
-      if (customId === 'save:switch_select') {
-        const selectedSaveId = interaction.data?.values?.[0];
-        if (!selectedSaveId) {
-          return ephemeralMessage('No save slot selected.');
+        if (customId === 'nav:saves') {
+          const saves = await getSaves(env.DB, guildId, user.id);
+          return jsonResponse(buildSavesResponse(saves, 7));
         }
-        await switchActiveSave(env.DB, guildId, user.id, selectedSaveId);
-        const saves = await getSaves(env.DB, guildId, user.id);
-        return jsonResponse(buildSavesResponse(saves, 7));
-      }
 
-      if (customId.startsWith('save:create:')) {
-        const slotNumber = Number.parseInt(customId.split(':')[2] ?? '', 10);
-        return jsonResponse(
-          buildSaveNameModal(
-            `modal:save_create:${slotNumber}`,
-            `Create Save Slot ${slotNumber}`
-          )
+        if (customId === 'nav:admin') {
+          const admin = await isServerAdmin(interaction, env.DB);
+          if (!admin) {
+            return ephemeralMessage('You do not have Server Admin permissions.');
+          }
+          return jsonResponse(buildAdminPlaceholderResponse());
+        }
+
+        if (customId === 'save:switch_select') {
+          const selectedSaveId = interaction.data?.values?.[0];
+          if (!selectedSaveId) {
+            return ephemeralMessage('No save slot selected.');
+          }
+          await switchActiveSave(env.DB, guildId, user.id, selectedSaveId);
+          const saves = await getSaves(env.DB, guildId, user.id);
+          return jsonResponse(buildSavesResponse(saves, 7));
+        }
+
+        if (customId.startsWith('save:create:')) {
+          const slotNumber = Number.parseInt(customId.split(':')[2] ?? '', 10);
+          return jsonResponse(
+            buildSaveNameModal(
+              `modal:save_create:${slotNumber}`,
+              `Create Save Slot ${slotNumber}`
+            )
+          );
+        }
+
+        if (customId.startsWith('save:rename:')) {
+          const saveId = customId.split(':')[2] ?? '';
+          const saves = await getSaves(env.DB, guildId, user.id);
+          const target = saves.find((s) => s.save_id === saveId);
+          if (!target) {
+            return ephemeralMessage('Save slot not found.');
+          }
+          return jsonResponse(
+            buildSaveNameModal(
+              `modal:save_rename:${saveId}`,
+              `Rename Slot ${target.slot_number}`,
+              target.name
+            )
+          );
+        }
+
+        if (customId.startsWith('save:del_ask:')) {
+          const saveId = customId.split(':')[2] ?? '';
+          const saves = await getSaves(env.DB, guildId, user.id);
+          const target = saves.find((s) => s.save_id === saveId);
+          if (!target) {
+            return ephemeralMessage('Save slot not found.');
+          }
+          return jsonResponse(buildDeleteConfirmResponse(target));
+        }
+
+        if (customId.startsWith('save:del_confirm:')) {
+          const saveId = customId.split(':')[2] ?? '';
+          await deleteSave(env.DB, guildId, user.id, saveId);
+          const saves = await getSaves(env.DB, guildId, user.id);
+          return jsonResponse(buildSavesResponse(saves, 7));
+        }
+
+        return ephemeralMessage(
+          `Navigation button \`${customId || 'unknown'}\` is coming soon!`
         );
       }
 
-      if (customId.startsWith('save:rename:')) {
-        const saveId = customId.split(':')[2] ?? '';
-        const saves = await getSaves(env.DB, guildId, user.id);
-        const target = saves.find((s) => s.save_id === saveId);
-        if (!target) {
-          return ephemeralMessage('Save slot not found.');
-        }
-        return jsonResponse(
-          buildSaveNameModal(
-            `modal:save_rename:${saveId}`,
-            `Rename Slot ${target.slot_number}`,
-            target.name
-          )
-        );
-      }
+      // 5 = MODAL_SUBMIT
+      if (interaction.type === 5) {
+        const customId = interaction.data?.custom_id ?? '';
+        const rawName =
+          interaction.data?.components?.[0]?.components?.[0]?.value ?? '';
 
-      if (customId.startsWith('save:del_ask:')) {
-        const saveId = customId.split(':')[2] ?? '';
-        const saves = await getSaves(env.DB, guildId, user.id);
-        const target = saves.find((s) => s.save_id === saveId);
-        if (!target) {
-          return ephemeralMessage('Save slot not found.');
-        }
-        return jsonResponse(buildDeleteConfirmResponse(target));
-      }
-
-      if (customId.startsWith('save:del_confirm:')) {
-        const saveId = customId.split(':')[2] ?? '';
-        await deleteSave(env.DB, guildId, user.id, saveId);
-        const saves = await getSaves(env.DB, guildId, user.id);
-        return jsonResponse(buildSavesResponse(saves, 7));
-      }
-
-      return ephemeralMessage(
-        `Navigation button \`${customId || 'unknown'}\` is coming soon!`
-      );
-    }
-
-    // 5 = MODAL_SUBMIT
-    if (interaction.type === 5) {
-      const customId = interaction.data?.custom_id ?? '';
-      const rawName =
-        interaction.data?.components?.[0]?.components?.[0]?.value ?? '';
-
-      try {
         if (customId.startsWith('modal:save_create:')) {
           const slotNumber = Number.parseInt(customId.split(':')[2] ?? '', 10);
           await createSave(env.DB, guildId, user.id, slotNumber, rawName);
@@ -212,12 +212,13 @@ export default {
           const saves = await getSaves(env.DB, guildId, user.id);
           return jsonResponse(buildSavesResponse(saves, 7));
         }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Invalid input.';
-        return ephemeralMessage(`❌ ${message}`);
       }
-    }
 
-    return jsonResponse({ error: 'Unhandled interaction type' }, 400);
+      return jsonResponse({ error: 'Unhandled interaction type' }, 400);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unexpected error.';
+      console.error('Interaction error:', err);
+      return ephemeralMessage(`❌ ${message}`);
+    }
   },
 };

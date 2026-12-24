@@ -32,13 +32,17 @@ export async function isServerAdmin(
     return false;
   }
 
-  const row = await db
-    .prepare('SELECT rp_admin_role_id FROM guild_settings WHERE guild_id = ?1')
-    .bind(interaction.guild_id)
-    .first<{ rp_admin_role_id: string | null }>();
+  try {
+    const row = await db
+      .prepare('SELECT rp_admin_role_id FROM guild_settings WHERE guild_id = ?1')
+      .bind(interaction.guild_id)
+      .first<{ rp_admin_role_id: string | null }>();
 
-  if (row?.rp_admin_role_id && member.roles.includes(row.rp_admin_role_id)) {
-    return true;
+    if (row?.rp_admin_role_id && member.roles.includes(row.rp_admin_role_id)) {
+      return true;
+    }
+  } catch (err) {
+    console.error('Failed to query guild_settings:', err);
   }
 
   return false;
