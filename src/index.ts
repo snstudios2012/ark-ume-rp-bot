@@ -1,4 +1,9 @@
 import {
+  adminAdjustCurrency,
+  adminGrantAllCards,
+  adminGrantCard,
+} from './db/admin';
+import {
   consumeInventoryCard,
   grantOrShatterLicense,
 } from './db/cards';
@@ -30,6 +35,7 @@ import {
   deleteSave,
   getOrCreateDefaultSave,
   getSaves,
+  incrementDeathCount,
   renameSave,
   resetSave,
   setSaveDifficulty,
@@ -37,7 +43,12 @@ import {
   updateStarterKit,
 } from './db/saves';
 import { purchaseShopItem } from './db/shop';
+import { sellCardToSystem } from './db/trading';
 import { addCodeVaultEntry, getActiveCodeVaultEntries } from './db/vault';
+import {
+  getZoologistTamedSet,
+  toggleZoologistTame,
+} from './db/zoologist';
 import {
   isAdminCustomId,
   isPanelOwner,
@@ -102,7 +113,11 @@ import {
   buildRegularPursuitsResponse,
 } from './ui/pursuits';
 import { buildShopConfirmResponse, buildShopResponse } from './ui/shop';
+import { getZoologistCreatures } from './game/zoologist';
 import {
+  buildAdminCurrencyModal,
+  buildAdminGrantAllCardsModal,
+  buildAdminGrantCardModal,
   buildAdminPlaceholderResponse,
   buildDailyResetModal,
   buildDeleteConfirmResponse,
@@ -111,10 +126,12 @@ import {
   buildSavesResponse,
 } from './ui/saves';
 import { getCurrentResetDateKey, getNextResetIso } from './ui/time';
+import { buildTradingResponse } from './ui/trading';
 import {
   buildCodeVaultResponse,
   buildRawCodeCopyResponse,
 } from './ui/vault';
+import { buildZoologistResponse } from './ui/zoologist';
 
 export interface Env {
   DB: D1Database;
@@ -263,6 +280,15 @@ export default {
                 settings.daily_reset_minute_utc
               )
             );
+          }
+          if (customId === 'admin:currency') {
+            return jsonResponse(buildAdminCurrencyModal());
+          }
+          if (customId === 'admin:grant_card') {
+            return jsonResponse(buildAdminGrantCardModal());
+          }
+          if (customId === 'admin:grant_all_cards') {
+            return jsonResponse(buildAdminGrantAllCardsModal());
           }
           return ephemeralMessage(
             `Admin action \`${customId}\` is not yet implemented.`
@@ -1068,6 +1094,96 @@ export default {
           );
         }
 
+        if (customId === 'dash:death_plus') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          await incrementDeathCount(env.DB, save.save_id, 1);
+          const updated = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const [admin, chibiIds] = await Promise.all([
+            isServerAdmin(interaction, env.DB),
+            getOwnedChibiIds(env.DB, updated.save_id),
+          ]);
+          const passives = calculateChibiPassives(
+            chibiIds,
+            updated.streak_shields_used,
+            updated.free_rerolls_used
+          );
+          return jsonResponse(
+            buildDashboardResponse(updated, displayName, admin, 7, passives)
+          );
+        }
+
+        if (customId === 'nav:zoologist' || customId.startsWith('zoo:page:')) {
+          const page = customId.startsWith('zoo:page:')
+            ? Number.parseInt(customId.split(':')[2] ?? '0', 10) || 0
+            : 0;
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const tamedSet = await getZoologistTamedSet(env.DB, save.save_id);
+          return jsonResponse(
+            buildZoologistResponse({
+              creatures: getZoologistCreatures(),
+              tamedSet,
+              page,
+            })
+          );
+        }
+
+        if (customId.startsWith('zoo:toggle:')) {
+          const page = Number.parseInt(customId.split(':')[2] ?? '0', 10) || 0;
+          const creatureName = interaction.data?.values?.[0] ?? '';
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const nowTamed = await toggleZoologistTame(
+            env.DB,
+            save.save_id,
+            creatureName
+          );
+          const tamedSet = await getZoologistTamedSet(env.DB, save.save_id);
+          return jsonResponse(
+            buildZoologistResponse({
+              creatures: getZoologistCreatures(),
+              tamedSet,
+              page,
+              note: nowTamed
+                ? `✅ Marked **${creatureName}** as tamed!`
+                : `⬜ Unmarked **${creatureName}**.`,
+            })
+          );
+        }
+
+        if (customId === 'nav:trading') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const cards = await getInventoryCards(env.DB, save.save_id);
+          return jsonResponse(
+            buildTradingResponse({
+              cards,
+              evoCoins: save.evo_coins,
+            })
+          );
+        }
+
+        if (customId.startsWith('trade:sell_card:')) {
+          const idx = Number.parseInt(customId.split(':')[2] ?? '-1', 10);
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const cards = await getInventoryCards(env.DB, save.save_id);
+          const target = cards[idx];
+          if (!target) {
+            return ephemeralMessage('Card not found.');
+          }
+          const result = await sellCardToSystem(
+            env.DB,
+            save.save_id,
+            target.card_name
+          );
+          const updated = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const updatedCards = await getInventoryCards(env.DB, updated.save_id);
+          return jsonResponse(
+            buildTradingResponse({
+              cards: updatedCards,
+              evoCoins: updated.evo_coins,
+              note: result.message,
+            })
+          );
+        }
+
         if (customId.startsWith('pursuit:calendar:')) {
           const page = Number.parseInt(customId.split(':')[2] ?? '0', 10) || 0;
           return jsonResponse(
@@ -1226,6 +1342,81 @@ export default {
                 hour,
                 minute,
                 `✅ Daily reset time updated to **${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} UTC**.`
+              )
+            );
+          }
+
+          const fieldMap = new Map<string, string>();
+          for (const row of interaction.data?.components ?? []) {
+            for (const comp of row.components ?? []) {
+              if (comp.custom_id && comp.value !== undefined) {
+                fieldMap.set(comp.custom_id, comp.value.trim());
+              }
+            }
+          }
+          const targetUserId = fieldMap.get('target_user_id') || user.id;
+          const settings = await getGuildSettings(env.DB, guildId);
+
+          if (customId === 'admin:modal_currency') {
+            const currencyRaw = (fieldMap.get('currency') ?? 'evo_coins').toLowerCase();
+            const currency =
+              currencyRaw.includes('primal') || currencyRaw.includes('essence')
+                ? 'primal_essence'
+                : 'evo_coins';
+            const amount = Number.parseInt(fieldMap.get('amount') ?? '0', 10);
+            if (!Number.isFinite(amount) || amount === 0) {
+              return ephemeralMessage('❌ Amount must be a non-zero integer.');
+            }
+            const res = await adminAdjustCurrency(
+              env.DB,
+              guildId,
+              targetUserId,
+              currency,
+              amount
+            );
+            const label =
+              currency === 'evo_coins' ? 'Evo Coins' : 'Primal Essence';
+            return jsonResponse(
+              buildAdminPlaceholderResponse(
+                settings.daily_reset_hour_utc,
+                settings.daily_reset_minute_utc,
+                `✅ Updated <@${targetUserId}> (**${res.saveName}**): **${amount > 0 ? `+${amount}` : amount} ${label}** → New balance: **${res.newBalance.toLocaleString()}**`
+              )
+            );
+          }
+
+          if (customId === 'admin:modal_grant_card') {
+            const cardName = fieldMap.get('card_name') ?? '';
+            const qty = Number.parseInt(fieldMap.get('quantity') ?? '1', 10) || 1;
+            const res = await adminGrantCard(
+              env.DB,
+              guildId,
+              targetUserId,
+              cardName,
+              qty
+            );
+            return jsonResponse(
+              buildAdminPlaceholderResponse(
+                settings.daily_reset_hour_utc,
+                settings.daily_reset_minute_utc,
+                res.message
+              )
+            );
+          }
+
+          if (customId === 'admin:modal_grant_all_cards') {
+            const qty = Number.parseInt(fieldMap.get('quantity') ?? '1', 10) || 1;
+            const res = await adminGrantAllCards(
+              env.DB,
+              guildId,
+              targetUserId,
+              qty
+            );
+            return jsonResponse(
+              buildAdminPlaceholderResponse(
+                settings.daily_reset_hour_utc,
+                settings.daily_reset_minute_utc,
+                `✅ Granted **${qty}×** of all **${res.count}** cards to <@${targetUserId}> (**${res.saveName}**).`
               )
             );
           }

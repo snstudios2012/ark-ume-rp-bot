@@ -27,6 +27,7 @@ const sampleSave: SaveSlot = {
   streak_shields_used: 0,
   free_rerolls_used: 0,
   last_daily_pursuit_date: null,
+  death_count: 0,
   difficulty_value: 5,
   starter_kit_state: 'completed',
   starter_kit_map_id: 'map_island',

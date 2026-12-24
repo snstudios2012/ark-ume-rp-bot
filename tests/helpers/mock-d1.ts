@@ -25,6 +25,7 @@ export function createMockD1(): D1Database {
       streak_shields_used INTEGER NOT NULL DEFAULT 0,
       free_rerolls_used INTEGER NOT NULL DEFAULT 0,
       last_daily_pursuit_date TEXT NULL,
+      death_count INTEGER NOT NULL DEFAULT 0,
       difficulty_value REAL NULL,
       starter_kit_state TEXT NOT NULL DEFAULT 'pending',
       starter_kit_map_id TEXT NULL,
@@ -79,6 +80,12 @@ export function createMockD1(): D1Database {
       quantity INTEGER NOT NULL DEFAULT 0,
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (save_id, card_name)
+    );
+    CREATE TABLE zoologist_tames (
+      save_id TEXT NOT NULL,
+      creature_name TEXT NOT NULL,
+      tamed_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (save_id, creature_name)
     );
   `);
 

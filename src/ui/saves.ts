@@ -324,8 +324,26 @@ export function buildAdminPlaceholderResponse(
                 },
                 {
                   type: 2,
+                  style: 3,
+                  label: '± Coins/Essence',
+                  custom_id: 'admin:currency',
+                },
+                {
+                  type: 2,
+                  style: 3,
+                  label: 'Grant Card',
+                  custom_id: 'admin:grant_card',
+                },
+                {
+                  type: 2,
+                  style: 4,
+                  label: 'Grant ALL Cards',
+                  custom_id: 'admin:grant_all_cards',
+                },
+                {
+                  type: 2,
                   style: 2,
-                  label: '← Back to Dashboard',
+                  label: '← Dashboard',
                   custom_id: 'nav:dashboard',
                 },
               ],
@@ -360,6 +378,149 @@ export function buildDailyResetModal(
               required: true,
               value: formatResetTimeLabel(currentHourUtc, currentMinuteUtc),
               placeholder: '00:00',
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+export function buildAdminCurrencyModal() {
+  return {
+    type: 9,
+    data: {
+      custom_id: 'admin:modal_currency',
+      title: 'Admin: Adjust Coins / Essence',
+      components: [
+        {
+          type: 1,
+          components: [
+            {
+              type: 4,
+              custom_id: 'target_user_id',
+              label: 'Target User ID (blank = yourself)',
+              style: 1,
+              required: false,
+              placeholder: 'Discord user ID or leave blank',
+            },
+          ],
+        },
+        {
+          type: 1,
+          components: [
+            {
+              type: 4,
+              custom_id: 'currency',
+              label: 'Currency (evo_coins or primal_essence)',
+              style: 1,
+              required: true,
+              value: 'evo_coins',
+              placeholder: 'evo_coins or primal_essence',
+            },
+          ],
+        },
+        {
+          type: 1,
+          components: [
+            {
+              type: 4,
+              custom_id: 'amount',
+              label: 'Amount (use - to remove, e.g. 500 or -200)',
+              style: 1,
+              required: true,
+              placeholder: '500',
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+export function buildAdminGrantCardModal() {
+  return {
+    type: 9,
+    data: {
+      custom_id: 'admin:modal_grant_card',
+      title: 'Admin: Grant Card to Inventory',
+      components: [
+        {
+          type: 1,
+          components: [
+            {
+              type: 4,
+              custom_id: 'target_user_id',
+              label: 'Target User ID (blank = yourself)',
+              style: 1,
+              required: false,
+              placeholder: 'Discord user ID or leave blank',
+            },
+          ],
+        },
+        {
+          type: 1,
+          components: [
+            {
+              type: 4,
+              custom_id: 'card_name',
+              label: 'Exact Card Name (from cardDB.json)',
+              style: 1,
+              required: true,
+              placeholder: 'e.g. Recolor Card',
+            },
+          ],
+        },
+        {
+          type: 1,
+          components: [
+            {
+              type: 4,
+              custom_id: 'quantity',
+              label: 'Quantity',
+              style: 1,
+              required: true,
+              value: '1',
+              placeholder: '1',
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+export function buildAdminGrantAllCardsModal() {
+  return {
+    type: 9,
+    data: {
+      custom_id: 'admin:modal_grant_all_cards',
+      title: 'Admin: Grant ALL Cards',
+      components: [
+        {
+          type: 1,
+          components: [
+            {
+              type: 4,
+              custom_id: 'target_user_id',
+              label: 'Target User ID (blank = yourself)',
+              style: 1,
+              required: false,
+              placeholder: 'Discord user ID or leave blank',
+            },
+          ],
+        },
+        {
+          type: 1,
+          components: [
+            {
+              type: 4,
+              custom_id: 'quantity',
+              label: 'Quantity per Card (1-99)',
+              style: 1,
+              required: true,
+              value: '1',
+              placeholder: '1',
             },
           ],
         },

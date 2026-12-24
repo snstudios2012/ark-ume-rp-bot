@@ -15,6 +15,7 @@ export interface SaveSlot {
   streak_shields_used: number;
   free_rerolls_used: number;
   last_daily_pursuit_date: string | null;
+  death_count: number;
   difficulty_value: number | null;
   starter_kit_state: StarterKitState;
   starter_kit_map_id: string | null;
@@ -31,7 +32,7 @@ const MAX_NAME_LENGTH = 32;
 const SAVE_COLUMNS = `
   save_id, guild_id, user_id, slot_number, name, is_active,
   evo_coins, primal_essence, streak, max_streak, last_daily_roll_date,
-  streak_shields_used, free_rerolls_used, last_daily_pursuit_date,
+  streak_shields_used, free_rerolls_used, last_daily_pursuit_date, death_count,
   difficulty_value, starter_kit_state, starter_kit_map_id,
   starter_kit_rerolls_used, starter_kit_tame_id, starter_draft_completed,
   created_at, updated_at
@@ -257,6 +258,7 @@ export async function resetSave(
       .prepare(`DELETE FROM pursuit_completions WHERE save_id = ?1`)
       .bind(saveId),
     db.prepare(`DELETE FROM inventory_cards WHERE save_id = ?1`).bind(saveId),
+    db.prepare(`DELETE FROM zoologist_tames WHERE save_id = ?1`).bind(saveId),
     db
       .prepare(
         `UPDATE saves
@@ -268,6 +270,7 @@ export async function resetSave(
              streak_shields_used = 0,
              free_rerolls_used = 0,
              last_daily_pursuit_date = NULL,
+             death_count = 0,
              difficulty_value = NULL,
              starter_kit_state = 'pending',
              starter_kit_map_id = NULL,
@@ -333,5 +336,21 @@ export async function updateStarterKit(
       guildId,
       userId
     )
+    .run();
+}
+
+export async function incrementDeathCount(
+  db: D1Database,
+  saveId: string,
+  delta = 1
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE saves
+       SET death_count = MAX(0, death_count + ?1),
+           updated_at = datetime('now')
+       WHERE save_id = ?2`
+    )
+    .bind(delta, saveId)
     .run();
 }

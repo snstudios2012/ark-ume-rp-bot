@@ -63,7 +63,7 @@ export function buildDashboardResponse(
   statsLines.push(
     `**Evo Coins:** ${save.evo_coins.toLocaleString()}`,
     `**Primal Essence:** ${save.primal_essence.toLocaleString()}`,
-    `**Daily Streak:** ${save.streak} 🔥 (Best: ${save.max_streak} • ${multiplier}×)`
+    `**Daily Streak:** ${save.streak} 🔥 (Best: ${save.max_streak} • ${multiplier}×) | **Deaths:** ${save.death_count} 💀`
   );
   if (chibiPassives) {
     const totalChibis =
@@ -95,8 +95,20 @@ export function buildDashboardResponse(
     {
       type: 2,
       style: 2,
-      label: 'Supply Crate',
-      custom_id: 'nav:supply_crate',
+      label: 'Zoologist',
+      custom_id: 'nav:zoologist',
+    },
+    {
+      type: 2,
+      style: 2,
+      label: 'Trading',
+      custom_id: 'nav:trading',
+    },
+    {
+      type: 2,
+      style: 4,
+      label: 'Death +1',
+      custom_id: 'dash:death_plus',
     },
   ];
 
