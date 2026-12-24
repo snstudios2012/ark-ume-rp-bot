@@ -11,6 +11,12 @@ import {
   unlockLicenses,
 } from './db/licenses';
 import {
+  completeDailyPursuit,
+  completeRegularPursuit,
+  completeWeeklyPursuit,
+  getCompletedPursuitKeys,
+} from './db/pursuits';
+import {
   createSave,
   deleteSave,
   getOrCreateDefaultSave,
@@ -30,6 +36,14 @@ import {
 import { verifyDiscordSignature } from './discord/verify';
 import { calculateChibiPassives } from './game/chibi-passives';
 import { getUtcDateKey, rollDailyDraftOptions } from './game/daily-draft';
+import {
+  getMonthlyCalendarEntries,
+  getRegularPursuitById,
+  getRegularPursuits,
+  getTodaysDailyPursuit,
+  getUtcWeekKey,
+  getWeeklyPursuit,
+} from './game/pursuits';
 import {
   getTameById,
   rollStarterDraftOptions,
@@ -54,6 +68,11 @@ import {
   buildStarterKitOfferResponse,
   buildStarterKitRollResponse,
 } from './ui/onboarding';
+import {
+  buildMonthlyCalendarResponse,
+  buildPursuitsHubResponse,
+  buildRegularPursuitsResponse,
+} from './ui/pursuits';
 import {
   buildAdminPlaceholderResponse,
   buildDeleteConfirmResponse,
@@ -436,6 +455,135 @@ export default {
           }
           return jsonResponse(
             buildDailyRollResponse(updated, 7, notes.join('\n'))
+          );
+        }
+
+        if (customId === 'nav:pursuits') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const today = getUtcDateKey();
+          const weekKey = getUtcWeekKey();
+          const completed = await getCompletedPursuitKeys(env.DB, save.save_id);
+          const regulars = getRegularPursuits();
+          const regularCompletedCount = regulars.filter((p) =>
+            completed.has(`regular:${p.pursuit_id}`)
+          ).length;
+          return jsonResponse(
+            buildPursuitsHubResponse({
+              daily: getTodaysDailyPursuit(),
+              dailyDone: completed.has(`daily:${today}`),
+              weekly: getWeeklyPursuit(),
+              weeklyDone: completed.has(`weekly:${weekKey}`),
+              regularCompletedCount,
+              regularTotalCount: regulars.length,
+            })
+          );
+        }
+
+        if (customId === 'pursuit:daily_complete') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const daily = getTodaysDailyPursuit();
+          if (!daily) {
+            return ephemeralMessage('No daily pursuit scheduled for today.');
+          }
+          const result = await completeDailyPursuit(env.DB, save, daily);
+          const notes: string[] = [];
+          if (result.alreadyCompleted) {
+            notes.push('ℹ️ Already completed today.');
+          } else {
+            notes.push(
+              `✅ Completed Daily Pursuit! **+${result.coinsEarned} Evo Coins**` +
+                (result.cardReward ? ` + **${result.cardReward}**` : '')
+            );
+            if (result.usedStreakShield) {
+              notes.push('🛡️ A **Streak Shield** was consumed to save your streak!');
+            }
+            if (result.multiplierUpgraded) {
+              notes.push(
+                `🎉 **Streak Multiplier Upgraded** to **${result.newMultiplier}×**!`
+              );
+            }
+          }
+          const today = getUtcDateKey();
+          const weekKey = getUtcWeekKey();
+          const completed = await getCompletedPursuitKeys(env.DB, save.save_id);
+          const regulars = getRegularPursuits();
+          return jsonResponse(
+            buildPursuitsHubResponse({
+              daily,
+              dailyDone: completed.has(`daily:${today}`),
+              weekly: getWeeklyPursuit(),
+              weeklyDone: completed.has(`weekly:${weekKey}`),
+              regularCompletedCount: regulars.filter((p) =>
+                completed.has(`regular:${p.pursuit_id}`)
+              ).length,
+              regularTotalCount: regulars.length,
+              note: notes.join('\n'),
+            })
+          );
+        }
+
+        if (customId === 'pursuit:weekly_complete') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const result = await completeWeeklyPursuit(env.DB, save.save_id);
+          const note = result.alreadyCompleted
+            ? 'ℹ️ Weekly pursuit already completed this week.'
+            : `✅ Completed Weekly Pursuit! Received **${result.cardReward}**.`;
+          const today = getUtcDateKey();
+          const weekKey = getUtcWeekKey();
+          const completed = await getCompletedPursuitKeys(env.DB, save.save_id);
+          const regulars = getRegularPursuits();
+          return jsonResponse(
+            buildPursuitsHubResponse({
+              daily: getTodaysDailyPursuit(),
+              dailyDone: completed.has(`daily:${today}`),
+              weekly: getWeeklyPursuit(),
+              weeklyDone: completed.has(`weekly:${weekKey}`),
+              regularCompletedCount: regulars.filter((p) =>
+                completed.has(`regular:${p.pursuit_id}`)
+              ).length,
+              regularTotalCount: regulars.length,
+              note,
+            })
+          );
+        }
+
+        if (customId.startsWith('pursuit:regular:')) {
+          const page = Number.parseInt(customId.split(':')[2] ?? '0', 10) || 0;
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const completed = await getCompletedPursuitKeys(env.DB, save.save_id);
+          return jsonResponse(
+            buildRegularPursuitsResponse(getRegularPursuits(), completed, page)
+          );
+        }
+
+        if (customId.startsWith('pursuit:reg_done:')) {
+          const parts = customId.split(':');
+          const pursuitId = parts[2] ?? '';
+          const page = Number.parseInt(parts[3] ?? '0', 10) || 0;
+          const pursuit = getRegularPursuitById(pursuitId);
+          if (!pursuit) {
+            return ephemeralMessage('Pursuit not found.');
+          }
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const result = await completeRegularPursuit(env.DB, save.save_id, pursuit);
+          const note = result.alreadyCompleted
+            ? `ℹ️ **${pursuitId}** was already completed.`
+            : `✅ Claimed **${pursuitId}**: **+${result.coinsEarned} Evo Coins**${result.cardReward ? ` + **${result.cardReward}**` : ''}`;
+          const completed = await getCompletedPursuitKeys(env.DB, save.save_id);
+          return jsonResponse(
+            buildRegularPursuitsResponse(
+              getRegularPursuits(),
+              completed,
+              page,
+              note
+            )
+          );
+        }
+
+        if (customId.startsWith('pursuit:calendar:')) {
+          const page = Number.parseInt(customId.split(':')[2] ?? '0', 10) || 0;
+          return jsonResponse(
+            buildMonthlyCalendarResponse(getMonthlyCalendarEntries(), page)
           );
         }
 
