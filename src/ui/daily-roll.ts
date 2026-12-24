@@ -2,6 +2,7 @@ import type { DailyDraftRollState } from '../db/daily-draft';
 import { getChibiById } from '../game/daily-draft';
 import { getTameById } from '../game/starter-draft';
 import { EPHEMERAL_COMPONENTS_V2 } from './flags';
+import { formatLocalTimestamp, getNextUtcMidnightIso } from './time';
 
 export function buildDailyRollResponse(
   state: DailyDraftRollState,
@@ -17,10 +18,12 @@ export function buildDailyRollResponse(
 
   const tamesDone = state.tamePickedIds.length >= 2;
   const chibisDone = state.chibiPickedIds.length >= 2;
+  const nextResetIso = getNextUtcMidnightIso();
 
   const lines = [
-    `## 🎲 Daily License Draft Roll (${state.rollDate} UTC)`,
+    `## 🎲 Daily License Draft Roll`,
     `Pick **2 Tames** and **2 Chibis** (duplicates auto-shatter into **Primal Essence**!).`,
+    `Next reset: ${formatLocalTimestamp(nextResetIso, 'f')} (${formatLocalTimestamp(nextResetIso, 'R')})`,
     tamesDone
       ? `✅ **Tames:** Picked (${state.tamePickedIds.length}/2)`
       : `⏳ **Tames:** Choose 2 from 5 options below`,
@@ -34,7 +37,10 @@ export function buildDailyRollResponse(
   }
 
   if (state.completed) {
-    lines.push('', '*Come back tomorrow (UTC reset) for your next free roll!*');
+    lines.push(
+      '',
+      `*Come back ${formatLocalTimestamp(nextResetIso, 'R')} for your next free roll!*`
+    );
   }
 
   const containerComponents: Array<Record<string, unknown>> = [

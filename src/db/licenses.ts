@@ -18,6 +18,20 @@ export async function unlockLicenses(
   await db.batch(statements);
 }
 
+export async function getOwnedChibiIds(
+  db: D1Database,
+  saveId: string
+): Promise<string[]> {
+  const result = await db
+    .prepare(
+      `SELECT item_id FROM licenses WHERE save_id = ?1 AND license_type = 'chibi'`
+    )
+    .bind(saveId)
+    .all<{ item_id: string }>();
+
+  return (result.results ?? []).map((r) => r.item_id);
+}
+
 export async function getStarterDraftRoll(
   db: D1Database,
   saveId: string

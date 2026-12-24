@@ -12,6 +12,8 @@ export interface SaveSlot {
   streak: number;
   max_streak: number;
   last_daily_roll_date: string | null;
+  streak_shields_used: number;
+  free_rerolls_used: number;
   difficulty_value: number | null;
   starter_kit_state: StarterKitState;
   starter_kit_map_id: string | null;
@@ -28,6 +30,7 @@ const MAX_NAME_LENGTH = 32;
 const SAVE_COLUMNS = `
   save_id, guild_id, user_id, slot_number, name, is_active,
   evo_coins, primal_essence, streak, max_streak, last_daily_roll_date,
+  streak_shields_used, free_rerolls_used,
   difficulty_value, starter_kit_state, starter_kit_map_id,
   starter_kit_rerolls_used, starter_kit_tame_id, starter_draft_completed,
   created_at, updated_at
@@ -253,6 +256,8 @@ export async function resetSave(
              streak = 0,
              max_streak = 0,
              last_daily_roll_date = NULL,
+             streak_shields_used = 0,
+             free_rerolls_used = 0,
              difficulty_value = NULL,
              starter_kit_state = 'pending',
              starter_kit_map_id = NULL,

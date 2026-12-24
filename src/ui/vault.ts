@@ -1,9 +1,6 @@
 import type { CodeVaultEntry } from '../db/vault';
 import { EPHEMERAL_COMPONENTS_V2, EPHEMERAL_FLAG } from './flags';
-
-function toUnix(iso: string): number {
-  return Math.floor(new Date(iso).getTime() / 1000);
-}
+import { formatLocalTimestamp } from './time';
 
 export function buildRawCodeCopyResponse(code: string) {
   return {
@@ -25,11 +22,9 @@ export function buildCodeVaultResponse(
       ? '*Your Code Vault is empty. Redeemed spawn codes are stored here for 24 hours.*'
       : visible
           .map((e, i) => {
-            const acquired = toUnix(e.created_at);
-            const expires = toUnix(e.expires_at);
             return (
               `**${i + 1}. ${e.label}**\n` +
-              `Acquired: <t:${acquired}:f> | Expires: <t:${expires}:f> (<t:${expires}:R>)\n` +
+              `Acquired: ${formatLocalTimestamp(e.created_at, 'f')} | Expires: ${formatLocalTimestamp(e.expires_at, 'f')} (${formatLocalTimestamp(e.expires_at, 'R')})\n` +
               `${e.code}`
             );
           })

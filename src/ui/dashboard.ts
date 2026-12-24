@@ -1,4 +1,5 @@
 import type { SaveSlot } from '../db/saves';
+import type { ChibiPassivesSummary } from '../game/chibi-passives';
 import { calculateMaxWildLevel, calculateQuality } from '../game/quality';
 import { getStreakMultiplier } from '../game/streaks';
 import { EPHEMERAL_COMPONENTS_V2 } from './flags';
@@ -7,7 +8,8 @@ export function buildDashboardResponse(
   save: SaveSlot,
   username: string,
   isAdmin: boolean,
-  responseType: 4 | 7 = 4
+  responseType: 4 | 7 = 4,
+  chibiPassives?: ChibiPassivesSummary
 ) {
   const row2Components: Array<Record<string, unknown>> = [
     {
@@ -63,6 +65,19 @@ export function buildDashboardResponse(
     `**Primal Essence:** ${save.primal_essence.toLocaleString()}`,
     `**Daily Streak:** ${save.streak} 🔥 (Best: ${save.max_streak} • ${multiplier}×)`
   );
+  if (chibiPassives) {
+    const totalChibis =
+      chibiPassives.commonCount +
+      chibiPassives.uncommonCount +
+      chibiPassives.rareCount +
+      chibiPassives.veryRareCount +
+      chibiPassives.legendaryCount;
+    if (totalChibis > 0) {
+      statsLines.push(
+        `**Chibi Buffs:** +${chibiPassives.dailyPassiveCoins} Coins/day | +${chibiPassives.coinMultiplierBonusPct}% Mult | -${chibiPassives.shopDiscountPct}% Shop | ${chibiPassives.streakShieldsLeft} Shields | ${chibiPassives.freeRerollsLeft} Rerolls`
+      );
+    }
+  }
 
   const row1Components: Array<Record<string, unknown>> = [
     {

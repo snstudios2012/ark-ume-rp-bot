@@ -20,6 +20,8 @@ export function createMockD1(): D1Database {
       streak INTEGER NOT NULL DEFAULT 0,
       max_streak INTEGER NOT NULL DEFAULT 0,
       last_daily_roll_date TEXT NULL,
+      streak_shields_used INTEGER NOT NULL DEFAULT 0,
+      free_rerolls_used INTEGER NOT NULL DEFAULT 0,
       difficulty_value REAL NULL,
       starter_kit_state TEXT NOT NULL DEFAULT 'pending',
       starter_kit_map_id TEXT NULL,

@@ -5,6 +5,7 @@ import {
 } from './db/daily-draft';
 import {
   completeStarterDraftRoll,
+  getOwnedChibiIds,
   getStarterDraftRoll,
   saveStarterDraftRoll,
   unlockLicenses,
@@ -27,6 +28,7 @@ import {
   isServerAdmin,
 } from './discord/permissions';
 import { verifyDiscordSignature } from './discord/verify';
+import { calculateChibiPassives } from './game/chibi-passives';
 import { getUtcDateKey, rollDailyDraftOptions } from './game/daily-draft';
 import {
   getTameById,
@@ -167,7 +169,15 @@ export default {
           getOrCreateDefaultSave(env.DB, guildId, user.id),
           isServerAdmin(interaction, env.DB),
         ]);
-        return jsonResponse(buildDashboardResponse(save, displayName, admin, 4));
+        const chibiIds = await getOwnedChibiIds(env.DB, save.save_id);
+        const passives = calculateChibiPassives(
+          chibiIds,
+          save.streak_shields_used,
+          save.free_rerolls_used
+        );
+        return jsonResponse(
+          buildDashboardResponse(save, displayName, admin, 4, passives)
+        );
       }
 
       // 3 = MESSAGE_COMPONENT

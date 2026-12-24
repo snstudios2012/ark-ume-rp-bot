@@ -3,6 +3,10 @@
 > Based strictly on `docs/FINAL_RULESHEET.md`, `docs/spec/01–09`, and `AGENTS.md`.
 > No extra features invented. User suggestions are tracked under **Future Additions**.
 
+## Standing Conventions
+- **Time Handling**: Store and calculate all timestamps/resets **internally in UTC**, but **always display times to users in their local timezone** using Discord dynamic timestamps (`<t:unix:style>` via `src/ui/time.ts`).
+- **Spawn Codes**: Stitch multi-item spawn codes with ` | `, plain text without triple backticks (`` ``` ``), and always remind players that Discord cannot auto-copy to clipboard.
+
 ---
 
 ## Completed
