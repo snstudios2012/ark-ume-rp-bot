@@ -6,9 +6,14 @@ import {
   renameSave,
   switchActiveSave,
 } from './db/saves';
-import { isServerAdmin } from './discord/permissions';
+import {
+  isAdminCustomId,
+  isPanelOwner,
+  isServerAdmin,
+} from './discord/permissions';
 import { verifyDiscordSignature } from './discord/verify';
 import { buildDashboardResponse } from './ui/dashboard';
+import { EPHEMERAL_FLAG } from './ui/flags';
 import {
   buildAdminPlaceholderResponse,
   buildDeleteConfirmResponse,
@@ -49,6 +54,18 @@ interface DiscordInteraction {
     username: string;
     global_name?: string | null;
   };
+  message?: {
+    interaction_metadata?: {
+      user?: {
+        id: string;
+      };
+    };
+    interaction?: {
+      user?: {
+        id: string;
+      };
+    };
+  };
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -62,7 +79,7 @@ function ephemeralMessage(content: string) {
   return jsonResponse({
     type: 4,
     data: {
-      flags: 64,
+      flags: EPHEMERAL_FLAG,
       content,
     },
   });
@@ -114,6 +131,27 @@ export default {
       if (interaction.type === 3) {
         const customId = interaction.data?.custom_id ?? '';
 
+        if (!isPanelOwner(interaction, user.id)) {
+          return ephemeralMessage(
+            'This panel belongs to another player. Run `/ark` to open your own dashboard.'
+          );
+        }
+
+        if (isAdminCustomId(customId)) {
+          const admin = await isServerAdmin(interaction, env.DB);
+          if (!admin) {
+            return ephemeralMessage(
+              'You do not have server admin permission for this action.'
+            );
+          }
+          if (customId === 'nav:admin') {
+            return jsonResponse(buildAdminPlaceholderResponse());
+          }
+          return ephemeralMessage(
+            `Admin action \`${customId}\` is not yet implemented.`
+          );
+        }
+
         if (customId === 'nav:dashboard') {
           const [save, admin] = await Promise.all([
             getOrCreateDefaultSave(env.DB, guildId, user.id),
@@ -125,14 +163,6 @@ export default {
         if (customId === 'nav:saves') {
           const saves = await getSaves(env.DB, guildId, user.id);
           return jsonResponse(buildSavesResponse(saves, 7));
-        }
-
-        if (customId === 'nav:admin') {
-          const admin = await isServerAdmin(interaction, env.DB);
-          if (!admin) {
-            return ephemeralMessage('You do not have Server Admin permissions.');
-          }
-          return jsonResponse(buildAdminPlaceholderResponse());
         }
 
         if (customId === 'save:switch_select') {
@@ -198,6 +228,18 @@ export default {
         const customId = interaction.data?.custom_id ?? '';
         const rawName =
           interaction.data?.components?.[0]?.components?.[0]?.value ?? '';
+
+        if (isAdminCustomId(customId)) {
+          const admin = await isServerAdmin(interaction, env.DB);
+          if (!admin) {
+            return ephemeralMessage(
+              'You do not have server admin permission for this action.'
+            );
+          }
+          return ephemeralMessage(
+            `Admin modal \`${customId}\` is not yet implemented.`
+          );
+        }
 
         if (customId.startsWith('modal:save_create:')) {
           const slotNumber = Number.parseInt(customId.split(':')[2] ?? '', 10);

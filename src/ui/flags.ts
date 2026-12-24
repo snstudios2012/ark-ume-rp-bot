@@ -1,0 +1,3 @@
+export const IS_COMPONENTS_V2 = 1 << 15; // 32768
+export const EPHEMERAL_FLAG = 1 << 6; // 64
+export const EPHEMERAL_COMPONENTS_V2 = IS_COMPONENTS_V2 | EPHEMERAL_FLAG; // 32832

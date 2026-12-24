@@ -47,3 +47,35 @@ export async function isServerAdmin(
 
   return false;
 }
+
+export interface PanelOwnershipInteraction {
+  message?: {
+    interaction_metadata?: {
+      user?: {
+        id: string;
+      };
+    };
+    interaction?: {
+      user?: {
+        id: string;
+      };
+    };
+  };
+}
+
+export function isAdminCustomId(customId: string): boolean {
+  return customId === 'nav:admin' || customId.startsWith('admin:');
+}
+
+export function isPanelOwner(
+  interaction: PanelOwnershipInteraction,
+  clickingUserId: string
+): boolean {
+  const ownerId =
+    interaction.message?.interaction_metadata?.user?.id ??
+    interaction.message?.interaction?.user?.id;
+  if (!ownerId) {
+    return true;
+  }
+  return ownerId === clickingUserId;
+}

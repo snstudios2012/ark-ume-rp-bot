@@ -1,6 +1,5 @@
 import type { SaveSlot } from '../db/saves';
-
-const IS_COMPONENTS_V2 = 1 << 15; // 32768
+import { EPHEMERAL_COMPONENTS_V2 } from './flags';
 
 export function buildSavesResponse(saves: SaveSlot[], responseType: 4 | 7 = 7) {
   const slotMap = new Map<number, SaveSlot>();
@@ -122,7 +121,7 @@ export function buildSavesResponse(saves: SaveSlot[], responseType: 4 | 7 = 7) {
   return {
     type: responseType,
     data: {
-      flags: IS_COMPONENTS_V2,
+      flags: EPHEMERAL_COMPONENTS_V2,
       components: [
         {
           type: 17,
@@ -138,7 +137,7 @@ export function buildDeleteConfirmResponse(save: SaveSlot) {
   return {
     type: 7,
     data: {
-      flags: IS_COMPONENTS_V2,
+      flags: EPHEMERAL_COMPONENTS_V2,
       components: [
         {
           type: 17,
@@ -216,7 +215,7 @@ export function buildAdminPlaceholderResponse() {
   return {
     type: 7,
     data: {
-      flags: IS_COMPONENTS_V2,
+      flags: EPHEMERAL_COMPONENTS_V2,
       components: [
         {
           type: 17,
