@@ -58,7 +58,7 @@ export function buildShopResponse(params: {
       type: 2,
       style: 2,
       label: '← Prev',
-      custom_id: `shop:tab:${params.currency}:${safePage - 1}`,
+      custom_id: `shop:page:${params.currency}:${safePage - 1}`,
     });
   }
   if (safePage < totalPages - 1) {
@@ -66,7 +66,7 @@ export function buildShopResponse(params: {
       type: 2,
       style: 2,
       label: 'Next →',
-      custom_id: `shop:tab:${params.currency}:${safePage + 1}`,
+      custom_id: `shop:page:${params.currency}:${safePage + 1}`,
     });
   }
   navButtons.push({

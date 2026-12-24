@@ -729,7 +729,11 @@ export default {
           );
         }
 
-        if (customId === 'nav:shop' || customId.startsWith('shop:tab:')) {
+        if (
+          customId === 'nav:shop' ||
+          customId.startsWith('shop:tab:') ||
+          customId.startsWith('shop:page:')
+        ) {
           const parts = customId.split(':');
           const currency: ShopCurrency =
             parts[2] === 'primal_essence' ? 'primal_essence' : 'evo_coins';
