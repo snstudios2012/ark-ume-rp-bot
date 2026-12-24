@@ -1,4 +1,9 @@
 import {
+  claimDailyDraftPicks,
+  getDailyDraftRoll,
+  saveDailyDraftRoll,
+} from './db/daily-draft';
+import {
   completeStarterDraftRoll,
   getStarterDraftRoll,
   saveStarterDraftRoll,
@@ -22,6 +27,7 @@ import {
   isServerAdmin,
 } from './discord/permissions';
 import { verifyDiscordSignature } from './discord/verify';
+import { getUtcDateKey, rollDailyDraftOptions } from './game/daily-draft';
 import {
   getTameById,
   rollStarterDraftOptions,
@@ -34,6 +40,7 @@ import {
   MAX_STARTER_REROLLS,
   rollStarterTame,
 } from './game/starter-kit';
+import { buildDailyRollResponse } from './ui/daily-roll';
 import { buildDashboardResponse } from './ui/dashboard';
 import { EPHEMERAL_FLAG } from './ui/flags';
 import {
@@ -361,6 +368,65 @@ export default {
           });
           const updated = await getOrCreateDefaultSave(env.DB, guildId, user.id);
           return jsonResponse(buildStarterKitRollResponse(updated));
+        }
+
+        if (customId === 'nav:daily_roll') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const today = getUtcDateKey();
+          let state = await getDailyDraftRoll(env.DB, save.save_id, today);
+          if (!state) {
+            const { tameOptions, chibiOptions } = rollDailyDraftOptions(today);
+            await saveDailyDraftRoll(
+              env.DB,
+              save.save_id,
+              today,
+              tameOptions.map((t) => t.id),
+              chibiOptions.map((c) => c.id)
+            );
+            state = await getDailyDraftRoll(env.DB, save.save_id, today);
+          }
+          if (!state) {
+            return ephemeralMessage('Failed to load daily roll.');
+          }
+          return jsonResponse(buildDailyRollResponse(state, 7));
+        }
+
+        if (customId === 'daily:pick_tames' || customId === 'daily:pick_chibis') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const today = getUtcDateKey();
+          const state = await getDailyDraftRoll(env.DB, save.save_id, today);
+          if (!state) {
+            return ephemeralMessage('Daily roll expired. Re-open Daily Roll.');
+          }
+          const picked = interaction.data?.values ?? [];
+          if (picked.length !== 2) {
+            return ephemeralMessage('Please select exactly 2 licenses.');
+          }
+          const licenseType = customId === 'daily:pick_tames' ? 'tame' : 'chibi';
+          const result = await claimDailyDraftPicks(
+            env.DB,
+            save.save_id,
+            today,
+            licenseType,
+            picked
+          );
+          const notes: string[] = [];
+          if (result.unlockedNames.length > 0) {
+            notes.push(`🆕 Unlocked: **${result.unlockedNames.join(', ')}**`);
+          }
+          if (result.shattered.length > 0) {
+            const shatterText = result.shattered
+              .map((s) => `${s.name} (+${s.essence} Essence)`)
+              .join(', ');
+            notes.push(`✨ Auto-Shattered: **${shatterText}**`);
+          }
+          const updated = await getDailyDraftRoll(env.DB, save.save_id, today);
+          if (!updated) {
+            return ephemeralMessage('Daily roll updated.');
+          }
+          return jsonResponse(
+            buildDailyRollResponse(updated, 7, notes.join('\n'))
+          );
         }
 
         if (customId === 'nav:vault') {

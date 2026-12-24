@@ -1,5 +1,6 @@
 import type { SaveSlot } from '../db/saves';
 import { calculateMaxWildLevel, calculateQuality } from '../game/quality';
+import { getStreakMultiplier } from '../game/streaks';
 import { EPHEMERAL_COMPONENTS_V2 } from './flags';
 
 export function buildDashboardResponse(
@@ -56,10 +57,11 @@ export function buildDashboardResponse(
   } else {
     statsLines.push(`**Difficulty:** *Not set yet*`);
   }
+  const multiplier = getStreakMultiplier(save.streak);
   statsLines.push(
     `**Evo Coins:** ${save.evo_coins.toLocaleString()}`,
     `**Primal Essence:** ${save.primal_essence.toLocaleString()}`,
-    `**Daily Streak:** ${save.streak} 🔥`
+    `**Daily Streak:** ${save.streak} 🔥 (Best: ${save.max_streak} • ${multiplier}×)`
   );
 
   const row1Components: Array<Record<string, unknown>> = [

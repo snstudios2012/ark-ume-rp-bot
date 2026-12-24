@@ -22,6 +22,8 @@ const sampleSave: SaveSlot = {
   evo_coins: 100,
   primal_essence: 50,
   streak: 3,
+  max_streak: 7,
+  last_daily_roll_date: null,
   difficulty_value: 5,
   starter_kit_state: 'completed',
   starter_kit_map_id: 'map_island',

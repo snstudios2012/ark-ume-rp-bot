@@ -10,6 +10,8 @@ export interface SaveSlot {
   evo_coins: number;
   primal_essence: number;
   streak: number;
+  max_streak: number;
+  last_daily_roll_date: string | null;
   difficulty_value: number | null;
   starter_kit_state: StarterKitState;
   starter_kit_map_id: string | null;
@@ -25,7 +27,7 @@ const MAX_NAME_LENGTH = 32;
 
 const SAVE_COLUMNS = `
   save_id, guild_id, user_id, slot_number, name, is_active,
-  evo_coins, primal_essence, streak,
+  evo_coins, primal_essence, streak, max_streak, last_daily_roll_date,
   difficulty_value, starter_kit_state, starter_kit_map_id,
   starter_kit_rerolls_used, starter_kit_tame_id, starter_draft_completed,
   created_at, updated_at
@@ -199,6 +201,10 @@ export async function deleteSave(
       .prepare(`DELETE FROM starter_draft_rolls WHERE save_id = ?1`)
       .bind(saveId),
     db
+      .prepare(`DELETE FROM daily_draft_rolls WHERE save_id = ?1`)
+      .bind(saveId),
+    db.prepare(`DELETE FROM code_vault WHERE save_id = ?1`).bind(saveId),
+    db
       .prepare(
         `DELETE FROM saves WHERE save_id = ?1 AND guild_id = ?2 AND user_id = ?3`
       )
@@ -236,11 +242,17 @@ export async function resetSave(
       .prepare(`DELETE FROM starter_draft_rolls WHERE save_id = ?1`)
       .bind(saveId),
     db
+      .prepare(`DELETE FROM daily_draft_rolls WHERE save_id = ?1`)
+      .bind(saveId),
+    db.prepare(`DELETE FROM code_vault WHERE save_id = ?1`).bind(saveId),
+    db
       .prepare(
         `UPDATE saves
          SET evo_coins = 0,
              primal_essence = 0,
              streak = 0,
+             max_streak = 0,
+             last_daily_roll_date = NULL,
              difficulty_value = NULL,
              starter_kit_state = 'pending',
              starter_kit_map_id = NULL,

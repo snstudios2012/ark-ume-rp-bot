@@ -18,6 +18,8 @@ export function createMockD1(): D1Database {
       evo_coins INTEGER NOT NULL DEFAULT 0,
       primal_essence INTEGER NOT NULL DEFAULT 0,
       streak INTEGER NOT NULL DEFAULT 0,
+      max_streak INTEGER NOT NULL DEFAULT 0,
+      last_daily_roll_date TEXT NULL,
       difficulty_value REAL NULL,
       starter_kit_state TEXT NOT NULL DEFAULT 'pending',
       starter_kit_map_id TEXT NULL,
@@ -39,6 +41,16 @@ export function createMockD1(): D1Database {
       save_id TEXT PRIMARY KEY,
       option_ids_json TEXT NOT NULL,
       picked_ids_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE daily_draft_rolls (
+      save_id TEXT PRIMARY KEY,
+      roll_date TEXT NOT NULL,
+      tame_option_ids_json TEXT NOT NULL,
+      chibi_option_ids_json TEXT NOT NULL,
+      tame_picked_ids_json TEXT NOT NULL DEFAULT '[]',
+      chibi_picked_ids_json TEXT NOT NULL DEFAULT '[]',
+      completed INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE TABLE code_vault (
