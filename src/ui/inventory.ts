@@ -15,25 +15,45 @@ export function buildInventoryResponse(params: {
   page: number;
 }) {
   const pageSize = 10;
-  let itemLines: string[] = [];
+  let itemCount = 0;
+  let bodyContent = '';
 
   if (params.tab === 'cards') {
-    itemLines = params.cards.map((c) => `• **${c.card_name}** ×${c.quantity}`);
+    itemCount = params.cards.length;
+    bodyContent =
+      itemCount > 0 ? '*Tap a card below to redeem it.*' : '*No cards yet.*';
   } else if (params.tab === 'tames') {
-    itemLines = params.tameIds.map((id) => {
-      const tame = getTameById(id);
-      return `• **${tame?.name ?? id}**${tame ? ` (${tame.gameStage} • Rarity ${tame.rarity})` : ''}`;
-    });
+    itemCount = params.tameIds.length;
+    const totalPages = Math.max(1, Math.ceil(itemCount / pageSize));
+    const safePage = Math.max(0, Math.min(params.page, totalPages - 1));
+    const slice = params.tameIds.slice(safePage * pageSize, (safePage + 1) * pageSize);
+    bodyContent =
+      slice.length > 0
+        ? slice
+            .map((id) => {
+              const tame = getTameById(id);
+              return `• **${tame?.name ?? id}**${tame ? ` (${tame.gameStage} • Rarity ${tame.rarity})` : ''}`;
+            })
+            .join('\n')
+        : '*Nothing here yet.*';
   } else {
-    itemLines = params.chibiIds.map((id) => {
-      const chibi = getChibiById(id);
-      return `• **${chibi?.name ?? id}**${chibi ? ` (${chibi.rarity})` : ''}`;
-    });
+    itemCount = params.chibiIds.length;
+    const totalPages = Math.max(1, Math.ceil(itemCount / pageSize));
+    const safePage = Math.max(0, Math.min(params.page, totalPages - 1));
+    const slice = params.chibiIds.slice(safePage * pageSize, (safePage + 1) * pageSize);
+    bodyContent =
+      slice.length > 0
+        ? slice
+            .map((id) => {
+              const chibi = getChibiById(id);
+              return `• **${chibi?.name ?? id}**${chibi ? ` (${chibi.rarity})` : ''}`;
+            })
+            .join('\n')
+        : '*Nothing here yet.*';
   }
 
-  const totalPages = Math.max(1, Math.ceil(itemLines.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(itemCount / pageSize));
   const safePage = Math.max(0, Math.min(params.page, totalPages - 1));
-  const slice = itemLines.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   const tabTitle =
     params.tab === 'cards'
@@ -85,7 +105,7 @@ export function buildInventoryResponse(params: {
       content:
         `## 🎒 Inventory — ${tabTitle} (Page ${safePage + 1}/${totalPages})\n` +
         `**Evo Coins:** ${params.save.evo_coins.toLocaleString()} | **Primal Essence:** ${params.save.primal_essence.toLocaleString()}\n\n` +
-        (slice.length > 0 ? slice.join('\n') : '*Nothing here yet.*'),
+        bodyContent,
     },
     {
       type: 14,
@@ -95,16 +115,29 @@ export function buildInventoryResponse(params: {
   ];
 
   if (params.tab === 'cards' && params.cards.length > 0) {
-    const pageCards = params.cards.slice(safePage * pageSize, safePage * pageSize + 5);
-    containerComponents.push({
-      type: 1,
-      components: pageCards.map((c, idx) => ({
-        type: 2,
-        style: 3,
-        label: `Redeem ${c.card_name.slice(0, 14)}`,
-        custom_id: `inv:redeem:${safePage * pageSize + idx}:${safePage}`,
-      })),
-    });
+    const startIdx = safePage * pageSize;
+    const pageCards = params.cards.slice(startIdx, startIdx + pageSize);
+    for (let i = 0; i < pageCards.length; i += 5) {
+      const chunk = pageCards.slice(i, i + 5);
+      containerComponents.push({
+        type: 1,
+        components: chunk.map((c, j) => {
+          const idx = startIdx + i + j;
+          const suffix = ` (×${c.quantity})`;
+          const maxNameLen = 80 - suffix.length;
+          const label =
+            c.card_name.length > maxNameLen
+              ? `${c.card_name.slice(0, maxNameLen - 1)}…${suffix}`
+              : `${c.card_name}${suffix}`;
+          return {
+            type: 2,
+            style: 3,
+            label,
+            custom_id: `inv:redeem:${idx}:${safePage}`,
+          };
+        }),
+      });
+    }
   }
 
   containerComponents.push(

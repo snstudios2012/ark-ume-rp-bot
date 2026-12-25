@@ -62,10 +62,6 @@ import {
 import { sellCardToSystem } from './db/trading';
 import { addCodeVaultEntry, getActiveCodeVaultEntries } from './db/vault';
 import {
-  getZoologistTamedSet,
-  toggleZoologistTame,
-} from './db/zoologist';
-import {
   isAdminCustomId,
   isPanelOwner,
   isServerAdmin,
@@ -137,7 +133,6 @@ import {
   buildRegularPursuitsResponse,
 } from './ui/pursuits';
 import { buildShopConfirmResponse, buildShopResponse } from './ui/shop';
-import { getZoologistCreatures } from './game/zoologist';
 import {
   buildLeaderboardProfileResponse,
   buildLeaderboardResponse,
@@ -181,7 +176,6 @@ import {
   buildCodeVaultResponse,
   buildRawCodeCopyResponse,
 } from './ui/vault';
-import { buildZoologistResponse } from './ui/zoologist';
 
 export interface Env {
   DB: D1Database;
@@ -1326,43 +1320,6 @@ export default {
           );
           return jsonResponse(
             buildDashboardResponse(updated, displayName, admin, 7, passives)
-          );
-        }
-
-        if (customId === 'nav:zoologist' || customId.startsWith('zoo:page:')) {
-          const page = customId.startsWith('zoo:page:')
-            ? Number.parseInt(customId.split(':')[2] ?? '0', 10) || 0
-            : 0;
-          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
-          const tamedSet = await getZoologistTamedSet(env.DB, save.save_id);
-          return jsonResponse(
-            buildZoologistResponse({
-              creatures: getZoologistCreatures(),
-              tamedSet,
-              page,
-            })
-          );
-        }
-
-        if (customId.startsWith('zoo:toggle:')) {
-          const page = Number.parseInt(customId.split(':')[2] ?? '0', 10) || 0;
-          const creatureName = interaction.data?.values?.[0] ?? '';
-          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
-          const nowTamed = await toggleZoologistTame(
-            env.DB,
-            save.save_id,
-            creatureName
-          );
-          const tamedSet = await getZoologistTamedSet(env.DB, save.save_id);
-          return jsonResponse(
-            buildZoologistResponse({
-              creatures: getZoologistCreatures(),
-              tamedSet,
-              page,
-              note: nowTamed
-                ? `✅ Marked **${creatureName}** as tamed!`
-                : `⬜ Unmarked **${creatureName}**.`,
-            })
           );
         }
 

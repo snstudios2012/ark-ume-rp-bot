@@ -21,12 +21,6 @@ export function buildSettingsResponse(save: SaveSlot, isAdmin: boolean) {
       label: save.difficulty_value === null ? 'Set Difficulty' : 'Change Difficulty',
       custom_id: 'onboard:difficulty',
     },
-    {
-      type: 2,
-      style: 4,
-      label: 'Death +1',
-      custom_id: 'dash:death_plus',
-    },
   ];
 
   if (isAdmin) {

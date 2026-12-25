@@ -12,26 +12,10 @@ import {
   sellCardToSystem,
   sellLicenseToSystem,
 } from '../src/db/trading';
-import {
-  getZoologistTamedSet,
-  toggleZoologistTame,
-} from '../src/db/zoologist';
 import { unlockLicenses } from '../src/db/licenses';
-import { getZoologistCreatures } from '../src/game/zoologist';
 import { createMockD1 } from './helpers/mock-d1';
 
-describe('master zoologist and death counter', () => {
-  it('loads creatures and toggles tamed status', async () => {
-    const db = createMockD1();
-    const save = await createSave(db, 'guild-1', 'user-1', 1, 'Main');
-    const creatures = getZoologistCreatures();
-    expect(creatures.length).toBeGreaterThan(50);
-
-    expect(await toggleZoologistTame(db, save.save_id, creatures[0])).toBe(true);
-    expect((await getZoologistTamedSet(db, save.save_id)).has(creatures[0])).toBe(true);
-    expect(await toggleZoologistTame(db, save.save_id, creatures[0])).toBe(false);
-  });
-
+describe('death counter', () => {
   it('increments death counter on save', async () => {
     const db = createMockD1();
     const save = await createSave(db, 'guild-1', 'user-1', 1, 'Main');

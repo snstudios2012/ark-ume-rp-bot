@@ -81,12 +81,6 @@ export function createMockD1(): D1Database {
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (save_id, card_name)
     );
-    CREATE TABLE zoologist_tames (
-      save_id TEXT NOT NULL,
-      creature_name TEXT NOT NULL,
-      tamed_at TEXT NOT NULL DEFAULT (datetime('now')),
-      PRIMARY KEY (save_id, creature_name)
-    );
     CREATE TABLE guild_admin_roles (
       guild_id TEXT NOT NULL,
       role_id TEXT NOT NULL,

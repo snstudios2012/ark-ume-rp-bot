@@ -65,14 +65,14 @@ export function buildDashboardResponse(
     {
       type: 2,
       style: 2,
-      label: 'Zoologist',
-      custom_id: 'nav:zoologist',
+      label: 'Trading',
+      custom_id: 'nav:trading',
     },
     {
       type: 2,
-      style: 2,
-      label: 'Trading',
-      custom_id: 'nav:trading',
+      style: 4,
+      label: 'Death +1',
+      custom_id: 'dash:death_plus',
     },
   ];
 

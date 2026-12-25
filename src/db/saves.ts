@@ -258,7 +258,6 @@ export async function resetSave(
       .prepare(`DELETE FROM pursuit_completions WHERE save_id = ?1`)
       .bind(saveId),
     db.prepare(`DELETE FROM inventory_cards WHERE save_id = ?1`).bind(saveId),
-    db.prepare(`DELETE FROM zoologist_tames WHERE save_id = ?1`).bind(saveId),
     db
       .prepare(
         `UPDATE saves
