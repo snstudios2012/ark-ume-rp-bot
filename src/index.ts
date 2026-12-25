@@ -655,8 +655,19 @@ export default {
           if (!state) {
             return ephemeralMessage('Failed to load daily roll.');
           }
+          const chibiIds = await getOwnedChibiIds(env.DB, save.save_id);
+          const passives = calculateChibiPassives(chibiIds, 0, 0);
+          const recharged = calculateRechargedRerollsUsed(
+            passives.legendaryCount,
+            save.free_rerolls_used,
+            save.last_reroll_recharge_at
+          );
+          const freeRerollsLeft = Math.max(
+            0,
+            passives.legendaryCount - recharged.nextUsed
+          );
           return jsonResponse(
-            buildDailyRollResponse(state, 7, undefined, nextResetIso)
+            buildDailyRollResponse(state, 7, undefined, nextResetIso, freeRerollsLeft)
           );
         }
 
@@ -1446,7 +1457,7 @@ export default {
           const recharged = calculateRechargedRerollsUsed(
             passives.legendaryCount,
             save.free_rerolls_used,
-            null
+            save.last_reroll_recharge_at
           );
           const left = Math.max(0, passives.legendaryCount - recharged.nextUsed);
           if (left <= 0) {

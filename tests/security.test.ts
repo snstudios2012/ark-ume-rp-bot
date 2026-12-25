@@ -26,6 +26,7 @@ const sampleSave: SaveSlot = {
   last_daily_roll_date: null,
   streak_shields_used: 0,
   free_rerolls_used: 0,
+  last_reroll_recharge_at: null,
   last_daily_pursuit_date: null,
   death_count: 0,
   difficulty_value: 5,

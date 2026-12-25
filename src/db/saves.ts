@@ -14,6 +14,7 @@ export interface SaveSlot {
   last_daily_roll_date: string | null;
   streak_shields_used: number;
   free_rerolls_used: number;
+  last_reroll_recharge_at: string | null;
   last_daily_pursuit_date: string | null;
   death_count: number;
   difficulty_value: number | null;
@@ -32,7 +33,8 @@ const MAX_NAME_LENGTH = 32;
 const SAVE_COLUMNS = `
   save_id, guild_id, user_id, slot_number, name, is_active,
   evo_coins, primal_essence, streak, max_streak, last_daily_roll_date,
-  streak_shields_used, free_rerolls_used, last_daily_pursuit_date, death_count,
+  streak_shields_used, free_rerolls_used, last_reroll_recharge_at,
+  last_daily_pursuit_date, death_count,
   difficulty_value, starter_kit_state, starter_kit_map_id,
   starter_kit_rerolls_used, starter_kit_tame_id, starter_draft_completed,
   created_at, updated_at
@@ -215,6 +217,16 @@ export async function deleteSave(
     db.prepare(`DELETE FROM inventory_cards WHERE save_id = ?1`).bind(saveId),
     db
       .prepare(
+        `UPDATE trade_listings SET status = 'closed' WHERE seller_save_id = ?1 AND status = 'open'`
+      )
+      .bind(saveId),
+    db
+      .prepare(
+        `UPDATE direct_trades SET status = 'cancelled' WHERE from_save_id = ?1 AND status = 'pending'`
+      )
+      .bind(saveId),
+    db
+      .prepare(
         `DELETE FROM saves WHERE save_id = ?1 AND guild_id = ?2 AND user_id = ?3`
       )
       .bind(saveId, guildId, userId),
@@ -260,6 +272,16 @@ export async function resetSave(
     db.prepare(`DELETE FROM inventory_cards WHERE save_id = ?1`).bind(saveId),
     db
       .prepare(
+        `UPDATE trade_listings SET status = 'closed' WHERE seller_save_id = ?1 AND status = 'open'`
+      )
+      .bind(saveId),
+    db
+      .prepare(
+        `UPDATE direct_trades SET status = 'cancelled' WHERE from_save_id = ?1 AND status = 'pending'`
+      )
+      .bind(saveId),
+    db
+      .prepare(
         `UPDATE saves
          SET evo_coins = 0,
              primal_essence = 0,
@@ -268,6 +290,7 @@ export async function resetSave(
              last_daily_roll_date = NULL,
              streak_shields_used = 0,
              free_rerolls_used = 0,
+             last_reroll_recharge_at = NULL,
              last_daily_pursuit_date = NULL,
              death_count = 0,
              difficulty_value = NULL,

@@ -24,6 +24,7 @@ export function createMockD1(): D1Database {
       last_daily_roll_date TEXT NULL,
       streak_shields_used INTEGER NOT NULL DEFAULT 0,
       free_rerolls_used INTEGER NOT NULL DEFAULT 0,
+      last_reroll_recharge_at TEXT NULL,
       last_daily_pursuit_date TEXT NULL,
       death_count INTEGER NOT NULL DEFAULT 0,
       difficulty_value REAL NULL,

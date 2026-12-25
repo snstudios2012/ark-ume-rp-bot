@@ -74,9 +74,8 @@
 - [ ] **Shop Management (Admin/Dynamic)** *(user suggestion)* — A way to update shop prices, add/remove cards from the shop, and manage catalog items without code changes.
 - [ ] **Individual Resource Selling** *(deferred in `FINAL_RULESHEET.md` §12)* — Selling individual items from `resourceLibrary.json` (49 items) in the Evo Coin shop.
 - [ ] **Player-to-Player Trading** *(from `RP bot.txt`)* — Trade offers between server members (tame/chibi licenses, cards, resources/items) with native member dropdown and Accept/Cancel.
-- [ ] **Shop Purchase History** *(from `RP bot.txt`)* — Persist and display past shop purchases per save.
-- [ ] **Dashboard Inline Pursuits** *(from `RP bot.txt`)* — Show today's Daily Pursuit (+ Complete button) and Weekly Pursuit directly on `/ark`.
-- [ ] **Legendary Chibi Free Reroll Button** *(from `RP bot.txt`)* — Wire consuming free rerolls on Daily Pursuit or Daily License Draft Roll.
+- [ ] **Shop Purchase History** *(dropped)* — Decided not needed.
+- [ ] **Legendary Chibi Free Reroll Button** *(done — `78c4cd7`)*
 - [ ] **Master Zoologist Extras** *(from `RP bot.txt`)* — Color variations for tamed vs untamed creatures and "left to tame" filter.
 - [ ] **Special Card Input Flows** *(from `FINAL_RULESHEET.md` §9 / Cards draft)* — Dedicated modals/selects for `Crate` (Skybox ID 0–7), `Level UP`, `Level Up AOE`, `Time` (`hh:mm:ss`), `Weather` (map filter), and `Horde` (`CRATE`/`ELEMENT` + difficulty 1–4).
 - [ ] **Custom RP Admin Role Selector** *(Phase 8)* — UI in Admin Panel to select/clear `guild_settings.rp_admin_role_id`.
