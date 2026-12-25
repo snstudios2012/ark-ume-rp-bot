@@ -20,11 +20,6 @@ import {
 } from './db/guild-settings';
 import { getInventoryCards, getOwnedLicenseIds } from './db/inventory';
 import {
-  getPlayerPublicProfile,
-  getServerLeaderboard,
-  type LeaderboardCategory,
-} from './db/leaderboard';
-import {
   completeStarterDraftRoll,
   getOwnedChibiIds,
   getStarterDraftRoll,
@@ -137,10 +132,6 @@ import {
 } from './ui/pursuits';
 import { buildShopConfirmResponse, buildShopResponse } from './ui/shop';
 import {
-  buildLeaderboardProfileResponse,
-  buildLeaderboardResponse,
-} from './ui/leaderboard';
-import {
   buildAdminCurrencyModal,
   buildAdminGrantAllCardsModal,
   buildAdminGrantCardModal,
@@ -180,6 +171,9 @@ import {
   buildCodeVaultResponse,
   buildRawCodeCopyResponse,
 } from './ui/vault';
+import type { RouteContext } from './routes/context';
+import { handleLeaderboardComponent } from './routes/leaderboard';
+import { handleVaultComponent } from './routes/vault';
 
 export interface Env {
   DB: D1Database;
@@ -1639,49 +1633,11 @@ export default {
           );
         }
 
-        if (customId === 'nav:leaderboard' || customId.startsWith('lb:cat:')) {
-          const rawCat = customId.startsWith('lb:cat:')
-            ? customId.split(':')[2]
-            : 'evo_coins';
-          const category: LeaderboardCategory =
-            rawCat === 'primal_essence' ||
-            rawCat === 'streak' ||
-            rawCat === 'pursuits' ||
-            rawCat === 'deaths'
-              ? rawCat
-              : 'evo_coins';
-          const rows = await getServerLeaderboard(env.DB, guildId, category, 10);
-          return jsonResponse(buildLeaderboardResponse(category, rows));
-        }
-
-        if (customId.startsWith('lb:inspect:')) {
-          const rawCat = customId.split(':')[2];
-          const category: LeaderboardCategory =
-            rawCat === 'primal_essence' ||
-            rawCat === 'streak' ||
-            rawCat === 'pursuits' ||
-            rawCat === 'deaths'
-              ? rawCat
-              : 'evo_coins';
-          const targetUserId = interaction.data?.values?.[0] ?? '';
-          const profile = await getPlayerPublicProfile(
-            env.DB,
-            guildId,
-            targetUserId
-          );
-          if (!profile) {
-            return ephemeralMessage('Player profile not found.');
-          }
-          return jsonResponse(
-            buildLeaderboardProfileResponse(profile, category)
-          );
-        }
-
-        if (customId === 'nav:vault') {
-          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
-          const entries = await getActiveCodeVaultEntries(env.DB, save.save_id);
-          return jsonResponse(buildCodeVaultResponse(entries, 7));
-        }
+        const routeCtx: RouteContext = { env, interaction, guildId, user, customId };
+        const lbRes = await handleLeaderboardComponent(routeCtx);
+        if (lbRes) return lbRes;
+        const vaultRes = await handleVaultComponent(routeCtx);
+        if (vaultRes) return vaultRes;
 
         if (customId === 'onboard:kit_copy') {
           const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
@@ -1698,17 +1654,6 @@ export default {
             tame
           );
           return jsonResponse(buildRawCodeCopyResponse(stitched));
-        }
-
-        if (customId.startsWith('vault:copy:')) {
-          const vaultId = customId.split(':')[2] ?? '';
-          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
-          const entries = await getActiveCodeVaultEntries(env.DB, save.save_id);
-          const entry = entries.find((e) => e.vault_id === vaultId);
-          if (!entry) {
-            return ephemeralMessage('Code Vault entry not found or expired.');
-          }
-          return jsonResponse(buildRawCodeCopyResponse(entry.code));
         }
 
         if (customId === 'onboard:kit_codes') {
