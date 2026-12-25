@@ -59,6 +59,15 @@ export function getTodaysDailyPursuit(date: Date = new Date()): CalendarPursuitE
   return calendar.find((e) => e.date === target) ?? calendar[0] ?? null;
 }
 
+export function getAlternativeDailyPursuit(
+  currentName: string
+): CalendarPursuitEntry | null {
+  const pool = calendar.filter((e) => e.pursuit_name !== currentName);
+  if (pool.length === 0) return calendar[0] ?? null;
+  const idx = Math.floor(Math.random() * pool.length);
+  return pool[idx] ?? null;
+}
+
 export function getMonthlyCalendarEntries(date: Date = new Date()): CalendarPursuitEntry[] {
   const prefix = `${MONTHS[date.getUTCMonth()]} `;
   const suffix = `, ${date.getUTCFullYear()}`;

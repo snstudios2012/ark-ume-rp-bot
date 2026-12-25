@@ -82,6 +82,7 @@ import {
   rollDailyDraftOptions,
 } from './game/daily-draft';
 import {
+  getAlternativeDailyPursuit,
   getRegularPursuitById,
   getRegularPursuitCategories,
   getRegularPursuits,
@@ -742,7 +743,20 @@ export default {
             settings.daily_reset_minute_utc
           );
           const weekKey = getUtcWeekKey();
-          const completed = await getCompletedPursuitKeys(env.DB, save.save_id);
+          const [completed, chibiIds] = await Promise.all([
+            getCompletedPursuitKeys(env.DB, save.save_id),
+            getOwnedChibiIds(env.DB, save.save_id),
+          ]);
+          const passives = calculateChibiPassives(chibiIds, 0, 0);
+          const recharged = calculateRechargedRerollsUsed(
+            passives.legendaryCount,
+            save.free_rerolls_used,
+            save.last_reroll_recharge_at
+          );
+          const freeRerollsLeft = Math.max(
+            0,
+            passives.legendaryCount - recharged.nextUsed
+          );
           const regulars = getRegularPursuits();
           const regularCompletedCount = regulars.filter((p) =>
             completed.has(`regular:${p.pursuit_id}`)
@@ -756,6 +770,67 @@ export default {
               regularCompletedCount,
               regularTotalCount: regulars.length,
               nextResetIso,
+              freeRerollsLeft,
+            })
+          );
+        }
+
+        if (customId === 'pursuit:daily_reroll') {
+          const [save, settings] = await Promise.all([
+            getOrCreateDefaultSave(env.DB, guildId, user.id),
+            getGuildSettings(env.DB, guildId),
+          ]);
+          const chibiIds = await getOwnedChibiIds(env.DB, save.save_id);
+          const passives = calculateChibiPassives(chibiIds, 0, 0);
+          const recharged = calculateRechargedRerollsUsed(
+            passives.legendaryCount,
+            save.free_rerolls_used,
+            save.last_reroll_recharge_at
+          );
+          const left = Math.max(0, passives.legendaryCount - recharged.nextUsed);
+          if (left <= 0) {
+            return ephemeralMessage('No Legendary Chibi free rerolls available.');
+          }
+          const currentDaily = getTodaysDailyPursuit();
+          const newDaily = getAlternativeDailyPursuit(
+            currentDaily?.pursuit_name ?? ''
+          );
+          await env.DB
+            .prepare(
+              `UPDATE saves
+               SET free_rerolls_used = ?1,
+                   last_reroll_recharge_at = COALESCE(last_reroll_recharge_at, ?2),
+                   updated_at = datetime('now')
+               WHERE save_id = ?3`
+            )
+            .bind(recharged.nextUsed + 1, new Date().toISOString(), save.save_id)
+            .run();
+          const today = getCurrentResetDateKey(
+            new Date(),
+            settings.daily_reset_hour_utc,
+            settings.daily_reset_minute_utc
+          );
+          const nextResetIso = getNextResetIso(
+            new Date(),
+            settings.daily_reset_hour_utc,
+            settings.daily_reset_minute_utc
+          );
+          const weekKey = getUtcWeekKey();
+          const completed = await getCompletedPursuitKeys(env.DB, save.save_id);
+          const regulars = getRegularPursuits();
+          return jsonResponse(
+            buildPursuitsHubResponse({
+              daily: newDaily,
+              dailyDone: completed.has(`daily:${today}`),
+              weekly: getWeeklyPursuit(),
+              weeklyDone: completed.has(`weekly:${weekKey}`),
+              regularCompletedCount: regulars.filter((p) =>
+                completed.has(`regular:${p.pursuit_id}`)
+              ).length,
+              regularTotalCount: regulars.length,
+              nextResetIso,
+              freeRerollsLeft: left - 1,
+              note: `🎲 **Free Reroll used!** New Daily Pursuit rolled. (${left - 1} left)`,
             })
           );
         }

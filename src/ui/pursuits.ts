@@ -14,6 +14,7 @@ export function buildPursuitsHubResponse(params: {
   regularCompletedCount: number;
   regularTotalCount: number;
   nextResetIso?: string;
+  freeRerollsLeft?: number;
   note?: string;
 }) {
   const nextReset = params.nextResetIso ?? getNextUtcMidnightIso();
@@ -50,6 +51,14 @@ export function buildPursuitsHubResponse(params: {
       label: 'Complete Daily',
       custom_id: 'pursuit:daily_complete',
     });
+    if ((params.freeRerollsLeft ?? 0) > 0) {
+      row1.push({
+        type: 2,
+        style: 2,
+        label: `🎲 Reroll (${params.freeRerollsLeft})`,
+        custom_id: 'pursuit:daily_reroll',
+      });
+    }
   }
   if (!params.weeklyDone) {
     row1.push({
