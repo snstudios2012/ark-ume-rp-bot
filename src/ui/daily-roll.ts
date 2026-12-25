@@ -8,7 +8,8 @@ export function buildDailyRollResponse(
   state: DailyDraftRollState,
   responseType: 4 | 7 = 7,
   resultNote?: string,
-  nextResetIso: string = getNextUtcMidnightIso()
+  nextResetIso: string = getNextUtcMidnightIso(),
+  freeRerollsLeft = 0
 ) {
   const tameOptions = state.tameOptionIds
     .map((id) => getTameById(id))
@@ -95,16 +96,25 @@ export function buildDailyRollResponse(
     });
   }
 
+  const bottomButtons: Array<Record<string, unknown>> = [];
+  if (!state.completed && freeRerollsLeft > 0) {
+    bottomButtons.push({
+      type: 2,
+      style: 3,
+      label: `Free Reroll (${freeRerollsLeft} left)`,
+      custom_id: 'daily:reroll',
+    });
+  }
+  bottomButtons.push({
+    type: 2,
+    style: 1,
+    label: '← Back to Dashboard',
+    custom_id: 'nav:dashboard',
+  });
+
   containerComponents.push({
     type: 1,
-    components: [
-      {
-        type: 2,
-        style: 1,
-        label: '← Back to Dashboard',
-        custom_id: 'nav:dashboard',
-      },
-    ],
+    components: bottomButtons,
   });
 
   return {

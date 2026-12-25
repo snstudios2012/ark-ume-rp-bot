@@ -50,6 +50,15 @@ import {
   updateStarterKit,
 } from './db/saves';
 import { purchaseShopItem } from './db/shop';
+import {
+  acceptDirectTrade,
+  cancelDirectTrade,
+  closeTradeListing,
+  createDirectTrade,
+  createTradeListing,
+  getOpenListings,
+  getPendingDirectTrades,
+} from './db/trade-hub';
 import { sellCardToSystem } from './db/trading';
 import { addCodeVaultEntry, getActiveCodeVaultEntries } from './db/vault';
 import {
@@ -146,7 +155,27 @@ import {
   buildSavesResponse,
 } from './ui/saves';
 import { getCurrentResetDateKey, getNextResetIso } from './ui/time';
-import { buildTradingResponse } from './ui/trading';
+import {
+  buildCrateCommand,
+  buildHordeCommand,
+  buildLevelUpAoeCommand,
+  buildLevelUpCommand,
+  buildTimeCommand,
+} from './game/special-cards';
+import { calculateRechargedRerollsUsed } from './game/rerolls';
+import {
+  buildSpecialCardModal,
+  detectSpecialCardKind,
+  type SpecialCardKind,
+} from './ui/special-cards';
+import {
+  buildDirectTradeOfferModal,
+  buildDirectTradesResponse,
+  buildTradeListingModal,
+  buildTradeListingsResponse,
+  buildTradeUserSelectResponse,
+  buildTradingResponse,
+} from './ui/trading';
 import {
   buildCodeVaultResponse,
   buildRawCodeCopyResponse,
@@ -1029,6 +1058,15 @@ export default {
             ? calculateQuality(save.difficulty_value)
             : 0;
           const cardType = card.card_type.toLowerCase();
+          const specialKind = detectSpecialCardKind(
+            card.reward_category,
+            card.card_name
+          );
+          if (specialKind) {
+            return jsonResponse(
+              buildSpecialCardModal(specialKind, cardIndex, card.card_name)
+            );
+          }
 
           if (cardType === 'selector') {
             const pool = getPoolOptionsForCategory(
@@ -1346,6 +1384,152 @@ export default {
           );
         }
 
+        if (customId === 'trade:listings') {
+          const listings = await getOpenListings(env.DB, guildId);
+          return jsonResponse(
+            buildTradeListingsResponse({ listings, currentUserId: user.id })
+          );
+        }
+
+        if (customId === 'trade:post_for_sale') {
+          return jsonResponse(buildTradeListingModal('for_sale'));
+        }
+
+        if (customId === 'trade:post_looking_for') {
+          return jsonResponse(buildTradeListingModal('looking_for'));
+        }
+
+        if (customId.startsWith('trade:close_listing:')) {
+          const listingId = customId.split(':')[2] ?? '';
+          await closeTradeListing(env.DB, guildId, user.id, listingId);
+          const listings = await getOpenListings(env.DB, guildId);
+          return jsonResponse(
+            buildTradeListingsResponse({
+              listings,
+              currentUserId: user.id,
+              note: `✅ Closed listing **#${listingId}**.`,
+            })
+          );
+        }
+
+        if (customId === 'trade:direct') {
+          const trades = await getPendingDirectTrades(env.DB, guildId, user.id);
+          return jsonResponse(
+            buildDirectTradesResponse({ trades, currentUserId: user.id })
+          );
+        }
+
+        if (customId === 'trade:new_offer') {
+          return jsonResponse(buildTradeUserSelectResponse());
+        }
+
+        if (customId === 'trade:pick_user') {
+          const targetUserId = interaction.data?.values?.[0] ?? '';
+          if (!targetUserId || targetUserId === user.id) {
+            return ephemeralMessage('Please select another player to trade with.');
+          }
+          return jsonResponse(buildDirectTradeOfferModal(targetUserId));
+        }
+
+        if (customId.startsWith('trade:accept:')) {
+          const tradeId = customId.split(':')[2] ?? '';
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const res = await acceptDirectTrade(
+            env.DB,
+            guildId,
+            tradeId,
+            user.id,
+            save.save_id
+          );
+          const trades = await getPendingDirectTrades(env.DB, guildId, user.id);
+          return jsonResponse(
+            buildDirectTradesResponse({
+              trades,
+              currentUserId: user.id,
+              note: res.message,
+            })
+          );
+        }
+
+        if (customId.startsWith('trade:cancel:')) {
+          const tradeId = customId.split(':')[2] ?? '';
+          await cancelDirectTrade(env.DB, guildId, tradeId, user.id);
+          const trades = await getPendingDirectTrades(env.DB, guildId, user.id);
+          return jsonResponse(
+            buildDirectTradesResponse({
+              trades,
+              currentUserId: user.id,
+              note: `Cancelled trade **#${tradeId}**.`,
+            })
+          );
+        }
+
+        if (customId === 'daily:reroll') {
+          const [save, settings] = await Promise.all([
+            getOrCreateDefaultSave(env.DB, guildId, user.id),
+            getGuildSettings(env.DB, guildId),
+          ]);
+          const chibiIds = await getOwnedChibiIds(env.DB, save.save_id);
+          const passives = calculateChibiPassives(chibiIds, 0, 0);
+          const recharged = calculateRechargedRerollsUsed(
+            passives.legendaryCount,
+            save.free_rerolls_used,
+            null
+          );
+          const left = Math.max(0, passives.legendaryCount - recharged.nextUsed);
+          if (left <= 0) {
+            return ephemeralMessage('No Legendary Chibi free rerolls available.');
+          }
+          const today = getCurrentResetDateKey(
+            new Date(),
+            settings.daily_reset_hour_utc,
+            settings.daily_reset_minute_utc
+          );
+          const nextResetIso = getNextResetIso(
+            new Date(),
+            settings.daily_reset_hour_utc,
+            settings.daily_reset_minute_utc
+          );
+          const { tameOptions, chibiOptions } = rollDailyDraftOptions(today);
+          await env.DB.batch([
+            env.DB
+              .prepare(
+                `UPDATE saves
+                 SET free_rerolls_used = ?1,
+                     last_reroll_recharge_at = COALESCE(last_reroll_recharge_at, ?2),
+                     updated_at = datetime('now')
+                 WHERE save_id = ?3`
+              )
+              .bind(recharged.nextUsed + 1, new Date().toISOString(), save.save_id),
+            env.DB
+              .prepare(
+                `INSERT OR REPLACE INTO daily_draft_rolls
+                   (save_id, roll_date, tame_option_ids_json, chibi_option_ids_json,
+                    tame_picked_ids_json, chibi_picked_ids_json, completed)
+                 VALUES (?1, ?2, ?3, ?4, '[]', '[]', 0)`
+              )
+              .bind(
+                save.save_id,
+                today,
+                JSON.stringify(tameOptions.map((t) => t.id)),
+                JSON.stringify(chibiOptions.map((c) => c.id))
+              ),
+          ]);
+          const updated = await getDailyDraftRoll(env.DB, save.save_id, today);
+          if (!updated) {
+            return ephemeralMessage('Failed to reroll daily draft.');
+          }
+          return jsonResponse(
+            buildDailyRollResponse(
+              updated,
+              7,
+              `🎲 **Free Reroll used!** (${left - 1} left)`,
+              nextResetIso,
+              left - 1
+            )
+          );
+        }
+
         if (customId === 'nav:leaderboard' || customId.startsWith('lb:cat:')) {
           const rawCat = customId.startsWith('lb:cat:')
             ? customId.split(':')[2]
@@ -1628,6 +1812,128 @@ export default {
           }
           return ephemeralMessage(
             `Admin modal \`${customId}\` is not yet implemented.`
+          );
+        }
+
+        if (customId.startsWith('modal:trade_listing:')) {
+          const listingType =
+            customId.split(':')[2] === 'looking_for'
+              ? 'looking_for'
+              : 'for_sale';
+          const fields = new Map<string, string>();
+          for (const row of interaction.data?.components ?? []) {
+            for (const comp of row.components ?? []) {
+              if (comp.custom_id && comp.value !== undefined) {
+                fields.set(comp.custom_id, comp.value.trim());
+              }
+            }
+          }
+          const summary = fields.get('item_summary') ?? '';
+          const price = Number.parseInt(fields.get('price_coins') ?? '0', 10) || 0;
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          await createTradeListing(
+            env.DB,
+            guildId,
+            user.id,
+            save.save_id,
+            listingType,
+            summary,
+            price
+          );
+          const listings = await getOpenListings(env.DB, guildId);
+          return jsonResponse(
+            buildTradeListingsResponse({
+              listings,
+              currentUserId: user.id,
+              note: `✅ Posted **${listingType === 'for_sale' ? 'For Sale' : 'Looking For'}** listing!`,
+            })
+          );
+        }
+
+        if (customId.startsWith('modal:trade_offer:')) {
+          const targetUserId = customId.split(':')[2] ?? '';
+          const fields = new Map<string, string>();
+          for (const row of interaction.data?.components ?? []) {
+            for (const comp of row.components ?? []) {
+              if (comp.custom_id && comp.value !== undefined) {
+                fields.set(comp.custom_id, comp.value.trim());
+              }
+            }
+          }
+          const offerCoins = Number.parseInt(fields.get('offer_coins') ?? '0', 10) || 0;
+          const requestCoins = Number.parseInt(fields.get('request_coins') ?? '0', 10) || 0;
+          const noteCard = fields.get('offer_card_name') || null;
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const trade = await createDirectTrade(
+            env.DB,
+            guildId,
+            user.id,
+            save.save_id,
+            targetUserId,
+            offerCoins,
+            requestCoins,
+            noteCard
+          );
+          const trades = await getPendingDirectTrades(env.DB, guildId, user.id);
+          return jsonResponse(
+            buildDirectTradesResponse({
+              trades,
+              currentUserId: user.id,
+              note: `✅ Sent trade offer **#${trade.trade_id}** to <@${targetUserId}>.`,
+            })
+          );
+        }
+
+        if (customId.startsWith('modal:special:')) {
+          const parts = customId.split(':');
+          const kind = parts[2] as SpecialCardKind;
+          const cardIndex = Number.parseInt(parts[3] ?? '-1', 10);
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const cards = await getInventoryCards(env.DB, save.save_id);
+          const invCard = cards[cardIndex];
+          if (!invCard) {
+            return ephemeralMessage('Card not found in your inventory.');
+          }
+          const fields = new Map<string, string>();
+          for (const row of interaction.data?.components ?? []) {
+            for (const comp of row.components ?? []) {
+              if (comp.custom_id && comp.value !== undefined) {
+                fields.set(comp.custom_id, comp.value.trim());
+              }
+            }
+          }
+          let code = '';
+          if (kind === 'crate') {
+            code = buildCrateCommand(Number.parseInt(fields.get('skybox_id') ?? '0', 10) || 0);
+          } else if (kind === 'level_up') {
+            code = buildLevelUpCommand(
+              fields.get('stat') ?? 'health',
+              Number.parseInt(fields.get('levels') ?? '1', 10) || 1
+            );
+          } else if (kind === 'level_up_aoe') {
+            code = buildLevelUpAoeCommand(
+              fields.get('stat') ?? 'health',
+              Number.parseInt(fields.get('range') ?? '1000', 10) || 1000,
+              Number.parseInt(fields.get('levels') ?? '1', 10) || 1
+            );
+          } else if (kind === 'time') {
+            code = buildTimeCommand(fields.get('time_str') ?? '12:00:00');
+          } else if (kind === 'horde') {
+            const mode = (fields.get('mode') ?? 'CRATE').toUpperCase() === 'ELEMENT' ? 'ELEMENT' : 'CRATE';
+            code = buildHordeCommand(mode, Number.parseInt(fields.get('difficulty') ?? '1', 10) || 1);
+          }
+          const consumed = await consumeInventoryCard(env.DB, save.save_id, invCard.card_name);
+          if (!consumed) {
+            return ephemeralMessage('You no longer have this card.');
+          }
+          const vaultEntry = await addCodeVaultEntry(env.DB, save.save_id, invCard.card_name, code);
+          return jsonResponse(
+            buildCardRedeemedResponse({
+              cardName: invCard.card_name,
+              summary: `Generated custom command for **${invCard.card_name}**!`,
+              code,
+              vaultId: vaultEntry.vault_id,
+            })
           );
         }
 
