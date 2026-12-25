@@ -44,15 +44,6 @@ export function buildDashboardResponse(
     },
   ];
 
-  if (isAdmin) {
-    row2Components.push({
-      type: 2,
-      style: 4, // Danger/Admin accent
-      label: 'Admin',
-      custom_id: 'nav:admin',
-    });
-  }
-
   const statsLines = [
     `**Active Save:** Slot ${save.slot_number} — *${save.name}*`,
   ];
@@ -118,8 +109,10 @@ export function buildDashboardResponse(
     },
   ];
 
+  const row3Components: Array<Record<string, unknown>> = [];
+
   if (save.difficulty_value === null) {
-    row1Components.push({
+    row3Components.push({
       type: 2,
       style: 3,
       label: 'Set Difficulty',
@@ -129,18 +122,63 @@ export function buildDashboardResponse(
     save.starter_kit_state === 'pending' ||
     save.starter_kit_state === 'accepted'
   ) {
-    row1Components.push({
+    row3Components.push({
       type: 2,
       style: 3,
       label: 'Starter Kit',
       custom_id: 'onboard:kit_open',
     });
   } else if (save.starter_draft_completed === 0) {
-    row1Components.push({
+    row3Components.push({
       type: 2,
       style: 3,
       label: 'Starter Draft',
       custom_id: 'onboard:draft_open',
+    });
+  }
+
+  if (isAdmin) {
+    row3Components.push({
+      type: 2,
+      style: 4, // Danger/Admin accent
+      label: 'Admin',
+      custom_id: 'nav:admin',
+    });
+  }
+
+  const containerComponents: Array<Record<string, unknown>> = [
+    {
+      type: 10, // TextDisplay
+      content: `## 🦖 ARK: UME RP — Survivor Dashboard\nWelcome back, **${username}**!`,
+    },
+    {
+      type: 14, // Separator
+      divider: true,
+      spacing: 1,
+    },
+    {
+      type: 10, // TextDisplay
+      content: statsLines.join('\n'),
+    },
+    {
+      type: 14, // Separator
+      divider: true,
+      spacing: 1,
+    },
+    {
+      type: 1, // ActionRow 1 (5 buttons max)
+      components: row1Components,
+    },
+    {
+      type: 1, // ActionRow 2 (5 buttons max)
+      components: row2Components,
+    },
+  ];
+
+  if (row3Components.length > 0) {
+    containerComponents.push({
+      type: 1, // ActionRow 3 (Onboarding / Admin)
+      components: row3Components,
     });
   }
 
@@ -152,34 +190,7 @@ export function buildDashboardResponse(
         {
           type: 17, // Container
           accent_color: 0x2ecc71,
-          components: [
-            {
-              type: 10, // TextDisplay
-              content: `## 🦖 ARK: UME RP — Survivor Dashboard\nWelcome back, **${username}**!`,
-            },
-            {
-              type: 14, // Separator
-              divider: true,
-              spacing: 1,
-            },
-            {
-              type: 10, // TextDisplay
-              content: statsLines.join('\n'),
-            },
-            {
-              type: 14, // Separator
-              divider: true,
-              spacing: 1,
-            },
-            {
-              type: 1, // ActionRow 1
-              components: row1Components,
-            },
-            {
-              type: 1, // ActionRow 2
-              components: row2Components,
-            },
-          ],
+          components: containerComponents,
         },
       ],
     },
