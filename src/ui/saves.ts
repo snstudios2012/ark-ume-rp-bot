@@ -324,6 +324,12 @@ export function buildAdminPlaceholderResponse(
                 },
                 {
                   type: 2,
+                  style: 1,
+                  label: 'RP Admin Roles',
+                  custom_id: 'admin:roles',
+                },
+                {
+                  type: 2,
                   style: 3,
                   label: '± Coins/Essence',
                   custom_id: 'admin:currency',
@@ -340,6 +346,11 @@ export function buildAdminPlaceholderResponse(
                   label: 'Grant ALL Cards',
                   custom_id: 'admin:grant_all_cards',
                 },
+              ],
+            },
+            {
+              type: 1,
+              components: [
                 {
                   type: 2,
                   style: 2,
@@ -521,6 +532,63 @@ export function buildAdminGrantAllCardsModal() {
               required: true,
               value: '1',
               placeholder: '1',
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+export function buildAdminRolesSelectResponse(currentRoleIds: string[]) {
+  const currentText =
+    currentRoleIds.length > 0
+      ? currentRoleIds.map((id) => `<@&${id}>`).join(', ')
+      : '*None configured (only Discord Administrators can open Admin Panel).*';
+
+  return {
+    type: 7,
+    data: {
+      flags: EPHEMERAL_COMPONENTS_V2,
+      components: [
+        {
+          type: 17,
+          accent_color: 0xe67e22,
+          components: [
+            {
+              type: 10,
+              content:
+                `## 🛡️ Custom RP Admin Roles\n` +
+                `Current roles: ${currentText}\n\n` +
+                `Select one or more roles below to grant access to the Server Admin Panel:`,
+            },
+            {
+              type: 14,
+              divider: true,
+              spacing: 1,
+            },
+            {
+              type: 1,
+              components: [
+                {
+                  type: 6, // ROLE_SELECT
+                  custom_id: 'admin:pick_roles',
+                  placeholder: 'Select RP Admin role(s)...',
+                  min_values: 0,
+                  max_values: 10,
+                },
+              ],
+            },
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 2,
+                  label: '← Back to Admin Panel',
+                  custom_id: 'nav:admin',
+                },
+              ],
             },
           ],
         },

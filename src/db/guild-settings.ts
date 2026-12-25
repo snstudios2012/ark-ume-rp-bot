@@ -63,3 +63,38 @@ export async function setGuildDailyResetTime(
     .bind(guildId, hourUtc, minuteUtc)
     .run();
 }
+
+export async function getGuildAdminRoleIds(
+  db: D1Database,
+  guildId: string
+): Promise<string[]> {
+  try {
+    const result = await db
+      .prepare(`SELECT role_id FROM guild_admin_roles WHERE guild_id = ?1 ORDER BY added_at ASC`)
+      .bind(guildId)
+      .all<{ role_id: string }>();
+    return (result.results ?? []).map((r) => r.role_id);
+  } catch (err) {
+    console.error('Failed to read guild_admin_roles:', err);
+    return [];
+  }
+}
+
+export async function setGuildAdminRoles(
+  db: D1Database,
+  guildId: string,
+  roleIds: string[]
+): Promise<void> {
+  const unique = [...new Set(roleIds.filter(Boolean))];
+  const statements: D1PreparedStatement[] = [
+    db.prepare(`DELETE FROM guild_admin_roles WHERE guild_id = ?1`).bind(guildId),
+    ...unique.map((roleId) =>
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO guild_admin_roles (guild_id, role_id) VALUES (?1, ?2)`
+        )
+        .bind(guildId, roleId)
+    ),
+  ];
+  await db.batch(statements);
+}

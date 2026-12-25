@@ -45,6 +45,20 @@ export async function isServerAdmin(
     console.error('Failed to query guild_settings:', err);
   }
 
+  try {
+    const rolesRes = await db
+      .prepare('SELECT role_id FROM guild_admin_roles WHERE guild_id = ?1')
+      .bind(interaction.guild_id)
+      .all<{ role_id: string }>();
+
+    const allowed = new Set((rolesRes.results ?? []).map((r) => r.role_id));
+    if (member.roles.some((r) => allowed.has(r))) {
+      return true;
+    }
+  } catch (err) {
+    console.error('Failed to query guild_admin_roles:', err);
+  }
+
   return false;
 }
 

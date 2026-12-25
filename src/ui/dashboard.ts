@@ -36,6 +36,12 @@ export function buildDashboardResponse(
       label: 'Code Vault',
       custom_id: 'nav:vault',
     },
+    {
+      type: 2,
+      style: 2,
+      label: 'Leaderboard',
+      custom_id: 'nav:leaderboard',
+    },
   ];
 
   if (isAdmin) {

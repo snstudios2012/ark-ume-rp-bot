@@ -13,10 +13,17 @@ import {
   saveDailyDraftRoll,
 } from './db/daily-draft';
 import {
+  getGuildAdminRoleIds,
   getGuildSettings,
+  setGuildAdminRoles,
   setGuildDailyResetTime,
 } from './db/guild-settings';
 import { getInventoryCards, getOwnedLicenseIds } from './db/inventory';
+import {
+  getPlayerPublicProfile,
+  getServerLeaderboard,
+  type LeaderboardCategory,
+} from './db/leaderboard';
 import {
   completeStarterDraftRoll,
   getOwnedChibiIds,
@@ -123,10 +130,15 @@ import {
 import { buildShopConfirmResponse, buildShopResponse } from './ui/shop';
 import { getZoologistCreatures } from './game/zoologist';
 import {
+  buildLeaderboardProfileResponse,
+  buildLeaderboardResponse,
+} from './ui/leaderboard';
+import {
   buildAdminCurrencyModal,
   buildAdminGrantAllCardsModal,
   buildAdminGrantCardModal,
   buildAdminPlaceholderResponse,
+  buildAdminRolesSelectResponse,
   buildDailyResetModal,
   buildDeleteConfirmResponse,
   buildResetConfirmResponse,
@@ -286,6 +298,25 @@ export default {
               buildDailyResetModal(
                 settings.daily_reset_hour_utc,
                 settings.daily_reset_minute_utc
+              )
+            );
+          }
+          if (customId === 'admin:roles') {
+            const roleIds = await getGuildAdminRoleIds(env.DB, guildId);
+            return jsonResponse(buildAdminRolesSelectResponse(roleIds));
+          }
+          if (customId === 'admin:pick_roles') {
+            const selectedRoles = interaction.data?.values ?? [];
+            await setGuildAdminRoles(env.DB, guildId, selectedRoles);
+            const note =
+              selectedRoles.length > 0
+                ? `✅ Saved RP Admin roles: ${selectedRoles.map((id) => `<@&${id}>`).join(', ')}`
+                : '✅ Cleared custom RP Admin roles (Discord Administrators only).';
+            return jsonResponse(
+              buildAdminPlaceholderResponse(
+                settings.daily_reset_hour_utc,
+                settings.daily_reset_minute_utc,
+                note
               )
             );
           }
@@ -1312,6 +1343,44 @@ export default {
               evoCoins: updated.evo_coins,
               note: result.message,
             })
+          );
+        }
+
+        if (customId === 'nav:leaderboard' || customId.startsWith('lb:cat:')) {
+          const rawCat = customId.startsWith('lb:cat:')
+            ? customId.split(':')[2]
+            : 'evo_coins';
+          const category: LeaderboardCategory =
+            rawCat === 'primal_essence' ||
+            rawCat === 'streak' ||
+            rawCat === 'pursuits' ||
+            rawCat === 'deaths'
+              ? rawCat
+              : 'evo_coins';
+          const rows = await getServerLeaderboard(env.DB, guildId, category, 10);
+          return jsonResponse(buildLeaderboardResponse(category, rows));
+        }
+
+        if (customId.startsWith('lb:inspect:')) {
+          const rawCat = customId.split(':')[2];
+          const category: LeaderboardCategory =
+            rawCat === 'primal_essence' ||
+            rawCat === 'streak' ||
+            rawCat === 'pursuits' ||
+            rawCat === 'deaths'
+              ? rawCat
+              : 'evo_coins';
+          const targetUserId = interaction.data?.values?.[0] ?? '';
+          const profile = await getPlayerPublicProfile(
+            env.DB,
+            guildId,
+            targetUserId
+          );
+          if (!profile) {
+            return ephemeralMessage('Player profile not found.');
+          }
+          return jsonResponse(
+            buildLeaderboardProfileResponse(profile, category)
           );
         }
 
