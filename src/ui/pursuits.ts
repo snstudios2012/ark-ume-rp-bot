@@ -65,12 +65,6 @@ export function buildPursuitsHubResponse(params: {
     label: 'Regular Pursuits',
     custom_id: 'pursuit:regular:0',
   });
-  row1.push({
-    type: 2,
-    style: 2,
-    label: 'Calendar',
-    custom_id: 'pursuit:calendar:0',
-  });
 
   return {
     type: 7,

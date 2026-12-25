@@ -78,7 +78,6 @@ import {
 import { calculateChibiPassives } from './game/chibi-passives';
 import { getUtcDateKey, rollDailyDraftOptions } from './game/daily-draft';
 import {
-  getMonthlyCalendarEntries,
   getRegularPursuitById,
   getRegularPursuitCategories,
   getRegularPursuits,
@@ -128,7 +127,6 @@ import {
   buildStarterKitRollResponse,
 } from './ui/onboarding';
 import {
-  buildMonthlyCalendarResponse,
   buildPursuitsHubResponse,
   buildRegularPursuitsResponse,
 } from './ui/pursuits';
@@ -1539,13 +1537,6 @@ export default {
           }
           return jsonResponse(
             buildLeaderboardProfileResponse(profile, category)
-          );
-        }
-
-        if (customId.startsWith('pursuit:calendar:')) {
-          const page = Number.parseInt(customId.split(':')[2] ?? '0', 10) || 0;
-          return jsonResponse(
-            buildMonthlyCalendarResponse(getMonthlyCalendarEntries(), page)
           );
         }
 
