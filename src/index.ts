@@ -154,6 +154,7 @@ import {
   buildSaveNameModal,
   buildSavesResponse,
 } from './ui/saves';
+import { buildSettingsResponse } from './ui/settings';
 import { getCurrentResetDateKey, getNextResetIso } from './ui/time';
 import {
   buildCrateCommand,
@@ -441,12 +442,28 @@ export default {
           );
         }
 
+        if (customId === 'nav:settings') {
+          const [save, admin] = await Promise.all([
+            getOrCreateDefaultSave(env.DB, guildId, user.id),
+            isServerAdmin(interaction, env.DB),
+          ]);
+          return jsonResponse(buildSettingsResponse(save, admin));
+        }
+
         if (customId === 'nav:dashboard') {
           const [save, admin] = await Promise.all([
             getOrCreateDefaultSave(env.DB, guildId, user.id),
             isServerAdmin(interaction, env.DB),
           ]);
-          return jsonResponse(buildDashboardResponse(save, displayName, admin, 7));
+          const chibiIds = await getOwnedChibiIds(env.DB, save.save_id);
+          const passives = calculateChibiPassives(
+            chibiIds,
+            save.streak_shields_used,
+            save.free_rerolls_used
+          );
+          return jsonResponse(
+            buildDashboardResponse(save, displayName, admin, 7, passives)
+          );
         }
 
         if (customId === 'nav:saves') {

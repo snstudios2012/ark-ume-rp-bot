@@ -7,43 +7,10 @@ import { EPHEMERAL_COMPONENTS_V2 } from './flags';
 export function buildDashboardResponse(
   save: SaveSlot,
   username: string,
-  isAdmin: boolean,
+  _isAdmin: boolean,
   responseType: 4 | 7 = 4,
   chibiPassives?: ChibiPassivesSummary
 ) {
-  const row2Components: Array<Record<string, unknown>> = [
-    {
-      type: 2,
-      style: 2,
-      label: 'Shop',
-      custom_id: 'nav:shop',
-    },
-    {
-      type: 2,
-      style: 2,
-      label: 'Inventory',
-      custom_id: 'nav:inventory',
-    },
-    {
-      type: 2,
-      style: 2,
-      label: 'Saves',
-      custom_id: 'nav:saves',
-    },
-    {
-      type: 2,
-      style: 2,
-      label: 'Code Vault',
-      custom_id: 'nav:vault',
-    },
-    {
-      type: 2,
-      style: 2,
-      label: 'Leaderboard',
-      custom_id: 'nav:leaderboard',
-    },
-  ];
-
   const statsLines = [
     `**Active Save:** Slot ${save.slot_number} — *${save.name}*`,
   ];
@@ -73,7 +40,13 @@ export function buildDashboardResponse(
       statsLines.push(
         `**Chibi Buffs:** +${chibiPassives.dailyPassiveCoins} Coins/day | +${chibiPassives.coinMultiplierBonusPct}% Mult | -${chibiPassives.shopDiscountPct}% Shop | ${chibiPassives.streakShieldsLeft} Shields | ${chibiPassives.freeRerollsLeft} Rerolls`
       );
+    } else {
+      statsLines.push(
+        `**Chibi Buffs:** *None yet — unlock Chibis in Daily Roll*`
+      );
     }
+  } else {
+    statsLines.push(`**Chibi Buffs:** *None yet — unlock Chibis in Daily Roll*`);
   }
 
   const row1Components: Array<Record<string, unknown>> = [
@@ -101,16 +74,42 @@ export function buildDashboardResponse(
       label: 'Trading',
       custom_id: 'nav:trading',
     },
+  ];
+
+  const row2Components: Array<Record<string, unknown>> = [
     {
       type: 2,
-      style: 4,
-      label: 'Death +1',
-      custom_id: 'dash:death_plus',
+      style: 2,
+      label: 'Shop',
+      custom_id: 'nav:shop',
+    },
+    {
+      type: 2,
+      style: 2,
+      label: 'Inventory',
+      custom_id: 'nav:inventory',
+    },
+    {
+      type: 2,
+      style: 2,
+      label: 'Code Vault',
+      custom_id: 'nav:vault',
+    },
+    {
+      type: 2,
+      style: 2,
+      label: 'Leaderboard',
+      custom_id: 'nav:leaderboard',
+    },
+    {
+      type: 2,
+      style: 2,
+      label: 'Settings',
+      custom_id: 'nav:settings',
     },
   ];
 
   const row3Components: Array<Record<string, unknown>> = [];
-
   if (save.difficulty_value === null) {
     row3Components.push({
       type: 2,
@@ -118,74 +117,57 @@ export function buildDashboardResponse(
       label: 'Set Difficulty',
       custom_id: 'onboard:difficulty',
     });
-  } else {
+  } else if (
+    save.starter_kit_state === 'pending' ||
+    save.starter_kit_state === 'accepted'
+  ) {
     row3Components.push({
       type: 2,
-      style: 2,
-      label: 'Change Difficulty',
-      custom_id: 'onboard:difficulty',
+      style: 3,
+      label: 'Starter Kit',
+      custom_id: 'onboard:kit_open',
     });
-    if (
-      save.starter_kit_state === 'pending' ||
-      save.starter_kit_state === 'accepted'
-    ) {
-      row3Components.push({
-        type: 2,
-        style: 3,
-        label: 'Starter Kit',
-        custom_id: 'onboard:kit_open',
-      });
-    } else if (save.starter_draft_completed === 0) {
-      row3Components.push({
-        type: 2,
-        style: 3,
-        label: 'Starter Draft',
-        custom_id: 'onboard:draft_open',
-      });
-    }
-  }
-
-  if (isAdmin) {
+  } else if (save.starter_draft_completed === 0) {
     row3Components.push({
       type: 2,
-      style: 4, // Danger/Admin accent
-      label: 'Admin',
-      custom_id: 'nav:admin',
+      style: 3,
+      label: 'Starter Draft',
+      custom_id: 'onboard:draft_open',
     });
   }
 
   const containerComponents: Array<Record<string, unknown>> = [
     {
-      type: 10, // TextDisplay
+      type: 10,
       content: `## 🦖 ARK: UME RP — Survivor Dashboard\nWelcome back, **${username}**!`,
     },
     {
-      type: 14, // Separator
+      type: 14,
       divider: true,
       spacing: 1,
     },
     {
-      type: 10, // TextDisplay
+      type: 10,
       content: statsLines.join('\n'),
     },
     {
-      type: 14, // Separator
+      type: 14,
       divider: true,
       spacing: 1,
     },
     {
-      type: 1, // ActionRow 1 (5 buttons max)
+      type: 1,
       components: row1Components,
     },
     {
-      type: 1, // ActionRow 2 (5 buttons max)
+      type: 1,
       components: row2Components,
     },
   ];
 
   if (row3Components.length > 0) {
     containerComponents.push({
-      type: 1, // ActionRow 3 (Onboarding / Admin)
+      type: 1,
       components: row3Components,
     });
   }
@@ -196,7 +178,7 @@ export function buildDashboardResponse(
       flags: EPHEMERAL_COMPONENTS_V2,
       components: [
         {
-          type: 17, // Container
+          type: 17,
           accent_color: 0x2ecc71,
           components: containerComponents,
         },
