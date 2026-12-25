@@ -118,23 +118,31 @@ export function buildDashboardResponse(
       label: 'Set Difficulty',
       custom_id: 'onboard:difficulty',
     });
-  } else if (
-    save.starter_kit_state === 'pending' ||
-    save.starter_kit_state === 'accepted'
-  ) {
+  } else {
     row3Components.push({
       type: 2,
-      style: 3,
-      label: 'Starter Kit',
-      custom_id: 'onboard:kit_open',
+      style: 2,
+      label: 'Change Difficulty',
+      custom_id: 'onboard:difficulty',
     });
-  } else if (save.starter_draft_completed === 0) {
-    row3Components.push({
-      type: 2,
-      style: 3,
-      label: 'Starter Draft',
-      custom_id: 'onboard:draft_open',
-    });
+    if (
+      save.starter_kit_state === 'pending' ||
+      save.starter_kit_state === 'accepted'
+    ) {
+      row3Components.push({
+        type: 2,
+        style: 3,
+        label: 'Starter Kit',
+        custom_id: 'onboard:kit_open',
+      });
+    } else if (save.starter_draft_completed === 0) {
+      row3Components.push({
+        type: 2,
+        style: 3,
+        label: 'Starter Draft',
+        custom_id: 'onboard:draft_open',
+      });
+    }
   }
 
   if (isAdmin) {
