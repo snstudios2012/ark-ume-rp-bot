@@ -9,7 +9,7 @@ import {
   EPHEMERAL_FLAG,
   IS_COMPONENTS_V2,
 } from '../src/ui/flags';
-import { buildAdminPlaceholderResponse } from '../src/ui/saves';
+import { buildAdminPanelResponse } from '../src/ui/saves';
 import { createMockD1 } from './helpers/mock-d1';
 
 const sampleSave: SaveSlot = {
@@ -53,7 +53,7 @@ describe('panel visibility flags', () => {
     const dashboardUpdate = buildDashboardResponse(sampleSave, 'Player', true, 7);
     expect(dashboardUpdate.data.flags).toBe(32832);
 
-    const adminPanel = buildAdminPlaceholderResponse();
+    const adminPanel = buildAdminPanelResponse();
     expect(adminPanel.data.flags).toBe(32832);
   });
 });

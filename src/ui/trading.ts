@@ -52,35 +52,48 @@ export function buildTradingResponse(params: {
     });
   }
 
-  containerComponents.push({
-    type: 1,
-    components: [
-      {
-        type: 2,
-        style: 1,
-        label: 'System Sell-Back',
-        custom_id: 'nav:trading',
-      },
-      {
-        type: 2,
-        style: 2,
-        label: 'Listings',
-        custom_id: 'trade:listings',
-      },
-      {
-        type: 2,
-        style: 2,
-        label: 'Direct Trades',
-        custom_id: 'trade:direct',
-      },
-      {
-        type: 2,
-        style: 2,
-        label: '← Dashboard',
-        custom_id: 'nav:dashboard',
-      },
-    ],
-  });
+  containerComponents.push(
+    {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 4,
+          label: `Sell License (+${LICENSE_SELL_BACK_COINS} Coins)`,
+          custom_id: 'trade:sell_license_menu',
+        },
+      ],
+    },
+    {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 1,
+          label: 'System Sell-Back',
+          custom_id: 'nav:trading',
+        },
+        {
+          type: 2,
+          style: 2,
+          label: 'Listings',
+          custom_id: 'trade:listings',
+        },
+        {
+          type: 2,
+          style: 2,
+          label: 'Direct Trades',
+          custom_id: 'trade:direct',
+        },
+        {
+          type: 2,
+          style: 2,
+          label: '← Dashboard',
+          custom_id: 'nav:dashboard',
+        },
+      ],
+    }
+  );
 
   return {
     type: 7,
@@ -458,6 +471,69 @@ export function buildDirectTradeOfferModal(targetUserId: string) {
               style: 1,
               required: false,
               placeholder: 'Optional note or card name',
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+export function buildSellLicenseSelectResponse(
+  options: Array<{ type: 'tame' | 'chibi'; id: string; label: string }>
+) {
+  const visible = options.slice(0, 25);
+  return {
+    type: 7,
+    data: {
+      flags: EPHEMERAL_COMPONENTS_V2,
+      components: [
+        {
+          type: 17,
+          accent_color: 0xe67e22,
+          components: [
+            {
+              type: 10,
+              content:
+                `## 🤝 Sell License to System\n` +
+                (visible.length > 0
+                  ? `Select a Tame or Chibi license to sell for **${LICENSE_SELL_BACK_COINS} Evo Coins**:`
+                  : `*You don't own any Tame or Chibi licenses to sell.*`),
+            },
+            {
+              type: 14,
+              divider: true,
+              spacing: 1,
+            },
+            ...(visible.length > 0
+              ? [
+                  {
+                    type: 1,
+                    components: [
+                      {
+                        type: 3,
+                        custom_id: 'trade:sell_license_pick',
+                        placeholder: 'Choose a license to sell...',
+                        options: visible.map((o) => ({
+                          label: o.label.slice(0, 100),
+                          value: `${o.type}:${o.id}`,
+                          description: `${o.type === 'tame' ? 'Tame' : 'Chibi'} License • +${LICENSE_SELL_BACK_COINS} Evo Coins`,
+                        })),
+                      },
+                    ],
+                  },
+                ]
+              : []),
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 2,
+                  label: '← Back to Sell-Back',
+                  custom_id: 'nav:trading',
+                },
+              ],
             },
           ],
         },

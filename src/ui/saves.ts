@@ -276,7 +276,7 @@ export function buildSaveNameModal(
   };
 }
 
-export function buildAdminPlaceholderResponse(
+export function buildAdminPanelResponse(
   dailyResetHourUtc = 0,
   dailyResetMinuteUtc = 0,
   note?: string

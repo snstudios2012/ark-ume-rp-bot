@@ -59,7 +59,7 @@ import {
   getOpenListings,
   getPendingDirectTrades,
 } from './db/trade-hub';
-import { sellCardToSystem } from './db/trading';
+import { sellCardToSystem, sellLicenseToSystem } from './db/trading';
 import { addCodeVaultEntry, getActiveCodeVaultEntries } from './db/vault';
 import {
   isAdminCustomId,
@@ -76,7 +76,11 @@ import {
   redeemNormalCard,
 } from './game/cards';
 import { calculateChibiPassives } from './game/chibi-passives';
-import { getUtcDateKey, rollDailyDraftOptions } from './game/daily-draft';
+import {
+  getChibiById,
+  getUtcDateKey,
+  rollDailyDraftOptions,
+} from './game/daily-draft';
 import {
   getRegularPursuitById,
   getRegularPursuitCategories,
@@ -139,7 +143,7 @@ import {
   buildAdminCurrencyModal,
   buildAdminGrantAllCardsModal,
   buildAdminGrantCardModal,
-  buildAdminPlaceholderResponse,
+  buildAdminPanelResponse,
   buildAdminRolesSelectResponse,
   buildDailyResetModal,
   buildDeleteConfirmResponse,
@@ -165,6 +169,7 @@ import {
 import {
   buildDirectTradeOfferModal,
   buildDirectTradesResponse,
+  buildSellLicenseSelectResponse,
   buildTradeListingModal,
   buildTradeListingsResponse,
   buildTradeUserSelectResponse,
@@ -309,7 +314,7 @@ export default {
           const settings = await getGuildSettings(env.DB, guildId);
           if (customId === 'nav:admin') {
             return jsonResponse(
-              buildAdminPlaceholderResponse(
+              buildAdminPanelResponse(
                 settings.daily_reset_hour_utc,
                 settings.daily_reset_minute_utc
               )
@@ -335,7 +340,7 @@ export default {
                 ? `✅ Saved RP Admin roles: ${selectedRoles.map((id) => `<@&${id}>`).join(', ')}`
                 : '✅ Cleared custom RP Admin roles (Discord Administrators only).';
             return jsonResponse(
-              buildAdminPlaceholderResponse(
+              buildAdminPanelResponse(
                 settings.daily_reset_hour_utc,
                 settings.daily_reset_minute_utc,
                 note
@@ -389,7 +394,7 @@ export default {
                 1
               );
               return jsonResponse(
-                buildAdminPlaceholderResponse(
+                buildAdminPanelResponse(
                   settings.daily_reset_hour_utc,
                   settings.daily_reset_minute_utc,
                   `✅ Granted **1×** of all **${res.count}** cards to <@${targetUserId}> (**${res.saveName}**).`
@@ -422,7 +427,7 @@ export default {
               1
             );
             return jsonResponse(
-              buildAdminPlaceholderResponse(
+              buildAdminPanelResponse(
                 settings.daily_reset_hour_utc,
                 settings.daily_reset_minute_utc,
                 res.message
@@ -1367,6 +1372,52 @@ export default {
           );
         }
 
+        if (customId === 'trade:sell_license_menu') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const [tameIds, chibiIds] = await Promise.all([
+            getOwnedLicenseIds(env.DB, save.save_id, 'tame'),
+            getOwnedLicenseIds(env.DB, save.save_id, 'chibi'),
+          ]);
+          const options = [
+            ...tameIds.map((id) => ({
+              type: 'tame' as const,
+              id,
+              label: getTameById(id)?.name ?? id,
+            })),
+            ...chibiIds.map((id) => ({
+              type: 'chibi' as const,
+              id,
+              label: getChibiById(id)?.name ?? id,
+            })),
+          ];
+          return jsonResponse(buildSellLicenseSelectResponse(options));
+        }
+
+        if (customId === 'trade:sell_license_pick') {
+          const raw = interaction.data?.values?.[0] ?? '';
+          const [licType, ...rest] = raw.split(':');
+          const itemId = rest.join(':');
+          if ((licType !== 'tame' && licType !== 'chibi') || !itemId) {
+            return ephemeralMessage('Invalid license selected.');
+          }
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const result = await sellLicenseToSystem(
+            env.DB,
+            save.save_id,
+            licType,
+            itemId
+          );
+          const updated = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          const updatedCards = await getInventoryCards(env.DB, updated.save_id);
+          return jsonResponse(
+            buildTradingResponse({
+              cards: updatedCards,
+              evoCoins: updated.evo_coins,
+              note: result.message,
+            })
+          );
+        }
+
         if (customId === 'trade:listings') {
           const listings = await getOpenListings(env.DB, guildId);
           return jsonResponse(
@@ -1698,7 +1749,7 @@ export default {
             const minute = Number.parseInt(match[2], 10);
             await setGuildDailyResetTime(env.DB, guildId, hour, minute);
             return jsonResponse(
-              buildAdminPlaceholderResponse(
+              buildAdminPanelResponse(
                 hour,
                 minute,
                 `✅ Daily reset time updated to **${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} UTC**.`
@@ -1743,7 +1794,7 @@ export default {
             const label =
               currency === 'evo_coins' ? 'Evo Coins' : 'Primal Essence';
             return jsonResponse(
-              buildAdminPlaceholderResponse(
+              buildAdminPanelResponse(
                 settings.daily_reset_hour_utc,
                 settings.daily_reset_minute_utc,
                 `✅ Updated <@${modalTargetId}> (**${res.saveName}**): **${amount > 0 ? `+${amount}` : amount} ${label}** → New balance: **${res.newBalance.toLocaleString()}**`
@@ -1762,7 +1813,7 @@ export default {
               qty
             );
             return jsonResponse(
-              buildAdminPlaceholderResponse(
+              buildAdminPanelResponse(
                 settings.daily_reset_hour_utc,
                 settings.daily_reset_minute_utc,
                 res.message
@@ -1779,7 +1830,7 @@ export default {
               qty
             );
             return jsonResponse(
-              buildAdminPlaceholderResponse(
+              buildAdminPanelResponse(
                 settings.daily_reset_hour_utc,
                 settings.daily_reset_minute_utc,
                 `✅ Granted **${qty}×** of all **${res.count}** cards to <@${targetUserId}> (**${res.saveName}**).`

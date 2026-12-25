@@ -6,7 +6,7 @@ import { buildSelectorPageResponse } from '../src/ui/cards';
 import { buildDashboardResponse } from '../src/ui/dashboard';
 import { buildInventoryResponse } from '../src/ui/inventory';
 import { buildLeaderboardResponse } from '../src/ui/leaderboard';
-import { buildAdminPlaceholderResponse, buildSavesResponse } from '../src/ui/saves';
+import { buildAdminPanelResponse, buildSavesResponse } from '../src/ui/saves';
 import { buildSettingsResponse } from '../src/ui/settings';
 import { buildShopResponse } from '../src/ui/shop';
 
@@ -77,7 +77,7 @@ describe('Discord UI validator', () => {
     assertValidDiscordMessage(buildDashboardResponse(sampleSave, 'Player', true, 4), 'dashboard');
     assertValidDiscordMessage(buildSettingsResponse(sampleSave, true), 'settings');
     assertValidDiscordMessage(buildSavesResponse([sampleSave]), 'saves');
-    assertValidDiscordMessage(buildAdminPlaceholderResponse(0, 0), 'admin');
+    assertValidDiscordMessage(buildAdminPanelResponse(0, 0), 'admin');
 
     const evoItems = getShopItemsByCurrency('evo_coins');
     assertValidDiscordMessage(
