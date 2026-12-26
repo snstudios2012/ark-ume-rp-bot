@@ -34,6 +34,7 @@ import {
   buildStarterKitRollResponse,
 } from '../ui/onboarding';
 import { buildRawCodeCopyResponse } from '../ui/vault';
+import { buildConfirmResponse } from '../ui/confirm';
 import { ephemeralMessage, jsonResponse, type RouteContext } from './context';
 
 export async function handleOnboardingComponent(
@@ -115,6 +116,25 @@ export async function handleOnboardingComponent(
         `No rerolls left (max ${MAX_STARTER_REROLLS}).`
       );
     }
+    const left = MAX_STARTER_REROLLS - save.starter_kit_rerolls_used;
+    return jsonResponse(
+      buildConfirmResponse({
+        title: 'Confirm Starter Kit Reroll',
+        description: `Use **1 Starter Kit Reroll** (${left} left)? Your current rolled tame will be replaced.`,
+        confirmLabel: 'Confirm Reroll',
+        confirmCustomId: 'onboard:kit_reroll_ok',
+        cancelCustomId: 'onboard:kit_open',
+      })
+    );
+  }
+
+  if (customId === 'onboard:kit_reroll_ok') {
+    const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+    if (save.starter_kit_rerolls_used >= MAX_STARTER_REROLLS) {
+      return ephemeralMessage(
+        `No rerolls left (max ${MAX_STARTER_REROLLS}).`
+      );
+    }
     if (!save.starter_kit_map_id) {
       return jsonResponse(buildStarterKitMapSelectResponse());
     }
@@ -160,6 +180,29 @@ export async function handleOnboardingComponent(
   }
 
   if (customId === 'onboard:kit_claim') {
+    const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+    if (save.starter_kit_state === 'denied') {
+      return ephemeralMessage(
+        'Starter Kit was denied and is permanently unavailable for this save slot.'
+      );
+    }
+    const tame = save.starter_kit_tame_id
+      ? getStarterTameById(save.starter_kit_tame_id)
+      : undefined;
+    return jsonResponse(
+      buildConfirmResponse({
+        title: 'Confirm Starter Kit Claim',
+        description:
+          `Claim your Starter Kit${tame ? ` with **${tame.name}**` : ''}?\n` +
+          `This permanently locks in your starter tame and sends the spawn codes to your **Code Vault**.`,
+        confirmLabel: 'Confirm Claim',
+        confirmCustomId: 'onboard:kit_claim_ok',
+        cancelCustomId: 'onboard:kit_open',
+      })
+    );
+  }
+
+  if (customId === 'onboard:kit_claim_ok') {
     const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
     if (save.starter_kit_state === 'denied') {
       return ephemeralMessage(

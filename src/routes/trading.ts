@@ -21,6 +21,7 @@ import {
   buildTradeUserSelectResponse,
   buildTradingResponse,
 } from '../ui/trading';
+import { buildConfirmResponse } from '../ui/confirm';
 import { ephemeralMessage, jsonResponse, type RouteContext } from './context';
 
 export async function handleTradingComponent(

@@ -4,6 +4,100 @@ import { calculateMaxWildLevel, calculateQuality } from '../game/quality';
 import { getStreakMultiplier } from '../game/streaks';
 import { EPHEMERAL_COMPONENTS_V2 } from './flags';
 
+export function isOnboardingComplete(save: SaveSlot): boolean {
+  const diffDone = save.difficulty_value !== null;
+  const kitDone =
+    save.starter_kit_state === 'completed' ||
+    save.starter_kit_state === 'denied';
+  const draftDone = save.starter_draft_completed === 1;
+  return diffDone && kitDone && draftDone;
+}
+
+export function buildOnboardingGateResponse(
+  save: SaveSlot,
+  username: string,
+  responseType: 4 | 7 = 4
+) {
+  const diffDone = save.difficulty_value !== null;
+  const kitDone =
+    save.starter_kit_state === 'completed' ||
+    save.starter_kit_state === 'denied';
+  const draftDone = save.starter_draft_completed === 1;
+
+  const kitLabel =
+    save.starter_kit_state === 'completed'
+      ? 'Claimed'
+      : save.starter_kit_state === 'denied'
+        ? 'Denied'
+        : 'Pending';
+
+  const lines = [
+    `## 🦖 ARK: UME RP — New Survivor Setup`,
+    `Welcome, **${username}**! Complete these 3 quick steps for **Slot ${save.slot_number} (${save.name})** to unlock your dashboard:`,
+    '',
+    `${diffDone ? '✅' : '1️⃣'} **Difficulty:** ${diffDone ? `${save.difficulty_value} (Max Wild: ${calculateMaxWildLevel(save.difficulty_value!)} | Quality: ${calculateQuality(save.difficulty_value!)})` : '*Not set yet*'}`,
+    `${kitDone ? '✅' : '2️⃣'} **Starter Kit:** *${kitLabel}*`,
+    `${draftDone ? '✅' : '3️⃣'} **Starter Draft Roll:** ${draftDone ? 'Completed' : '*Pick 5 starter tames from 25*'}`,
+  ];
+
+  const row1: Array<Record<string, unknown>> = [
+    {
+      type: 2,
+      style: diffDone ? 2 : 3,
+      label: diffDone ? 'Change Difficulty' : '1. Set Difficulty',
+      custom_id: 'onboard:difficulty',
+    },
+    {
+      type: 2,
+      style: kitDone ? 2 : diffDone ? 3 : 2,
+      label: kitDone ? `Kit: ${kitLabel}` : '2. Starter Kit',
+      custom_id: 'onboard:kit_open',
+      disabled: kitDone || !diffDone,
+    },
+    {
+      type: 2,
+      style: draftDone ? 2 : diffDone && kitDone ? 3 : 2,
+      label: draftDone ? 'Draft Done' : '3. Starter Draft',
+      custom_id: 'onboard:draft_open',
+      disabled: draftDone || !diffDone || !kitDone,
+    },
+    {
+      type: 2,
+      style: 2,
+      label: 'Saves',
+      custom_id: 'nav:saves',
+    },
+  ];
+
+  return {
+    type: responseType,
+    data: {
+      flags: EPHEMERAL_COMPONENTS_V2,
+      components: [
+        {
+          type: 17,
+          accent_color: 0x2ecc71,
+          components: [
+            {
+              type: 10,
+              content: lines.join('\n'),
+            },
+            {
+              type: 14,
+              divider: true,
+              spacing: 1,
+            },
+            {
+              type: 1,
+              components: row1,
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
 export function buildDashboardResponse(
   save: SaveSlot,
   username: string,
@@ -11,6 +105,10 @@ export function buildDashboardResponse(
   responseType: 4 | 7 = 4,
   chibiPassives?: ChibiPassivesSummary
 ) {
+  if (!isOnboardingComplete(save)) {
+    return buildOnboardingGateResponse(save, username, responseType);
+  }
+
   const statsLines = [
     `**Active Save:** Slot ${save.slot_number} — *${save.name}*`,
   ];
