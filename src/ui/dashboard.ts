@@ -64,6 +64,12 @@ export function buildOnboardingGateResponse(
     {
       type: 2,
       style: 2,
+      label: 'Rename Save',
+      custom_id: `save:rename:${save.save_id}`,
+    },
+    {
+      type: 2,
+      style: 2,
       label: 'Saves',
       custom_id: 'nav:saves',
     },
