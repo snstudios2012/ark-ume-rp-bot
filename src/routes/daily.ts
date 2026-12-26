@@ -9,6 +9,7 @@ import { getOrCreateDefaultSave } from '../db/saves';
 import { calculateChibiPassives } from '../game/chibi-passives';
 import { rollDailyDraftOptions } from '../game/daily-draft';
 import { calculateRechargedRerollsUsed } from '../game/rerolls';
+import { buildConfirmResponse } from '../ui/confirm';
 import { buildDailyRollResponse } from '../ui/daily-roll';
 import { getCurrentResetDateKey, getNextResetIso } from '../ui/time';
 import { ephemeralMessage, jsonResponse, type RouteContext } from './context';
@@ -115,6 +116,19 @@ export async function handleDailyComponent(
   }
 
   if (customId === 'daily:reroll') {
+    return jsonResponse(
+      buildConfirmResponse({
+        title: 'Confirm Daily Roll Reroll',
+        description:
+          'Use **1 Legendary Chibi Free Reroll** to roll a brand-new set of 5 Tames and 5 Chibis?',
+        confirmLabel: 'Confirm Reroll',
+        confirmCustomId: 'daily:reroll_ok',
+        cancelCustomId: 'nav:daily_roll',
+      })
+    );
+  }
+
+  if (customId === 'daily:reroll_ok') {
     const [save, settings] = await Promise.all([
       getOrCreateDefaultSave(env.DB, guildId, user.id),
       getGuildSettings(env.DB, guildId),

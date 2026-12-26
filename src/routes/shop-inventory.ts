@@ -40,6 +40,7 @@ import {
   detectSpecialCardKind,
   type SpecialCardKind,
 } from '../ui/special-cards';
+import { buildConfirmResponse } from '../ui/confirm';
 import { ephemeralMessage, jsonResponse, type RouteContext } from './context';
 
 export async function handleShopInventoryComponent(
@@ -171,7 +172,10 @@ export async function handleShopInventoryComponent(
     );
   }
 
-  if (customId.startsWith('inv:redeem:')) {
+  if (
+    customId.startsWith('inv:redeem:') ||
+    customId.startsWith('inv:redeem_ok:')
+  ) {
     const cardIndex = Number.parseInt(customId.split(':')[2] ?? '-1', 10);
     const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
     const cards = await getInventoryCards(env.DB, save.save_id);
@@ -218,6 +222,20 @@ export async function handleShopInventoryComponent(
           cardIndex,
           pool,
           page: 0,
+        })
+      );
+    }
+
+    if (!customId.startsWith('inv:redeem_ok:')) {
+      return jsonResponse(
+        buildConfirmResponse({
+          title: 'Confirm Card Redemption',
+          description:
+            `Redeem **1× ${card.card_name}** (${card.card_type})?\n` +
+            `This card will be consumed from your inventory.`,
+          confirmLabel: 'Confirm Redeem',
+          confirmCustomId: `inv:redeem_ok:${cardIndex}`,
+          cancelCustomId: 'nav:inventory',
         })
       );
     }
@@ -352,10 +370,13 @@ export async function handleShopInventoryComponent(
     );
   }
 
-  if (customId.startsWith('card:sel_pick:')) {
+  if (
+    customId.startsWith('card:sel_pick:') ||
+    customId.startsWith('card:sel_ok:')
+  ) {
     const parts = customId.split(':');
     const cardIndex = Number.parseInt(parts[2] ?? '-1', 10);
-    const selectedId = interaction.data?.values?.[0] ?? '';
+    const isConfirm = customId.startsWith('card:sel_ok:');
     const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
     const cards = await getInventoryCards(env.DB, save.save_id);
     const invCard = cards[cardIndex];
@@ -370,9 +391,25 @@ export async function handleShopInventoryComponent(
       ? calculateQuality(save.difficulty_value)
       : 0;
     const pool = getPoolOptionsForCategory(card.reward_category, quality);
-    const picked = pool.find((o) => o.id === selectedId);
+    const picked = isConfirm
+      ? pool[Number.parseInt(parts[3] ?? '-1', 10)]
+      : pool.find((o) => o.id === (interaction.data?.values?.[0] ?? ''));
     if (!picked) {
       return ephemeralMessage('Selected reward not found.');
+    }
+    if (!isConfirm) {
+      const poolIndex = pool.findIndex((o) => o.id === picked.id);
+      return jsonResponse(
+        buildConfirmResponse({
+          title: 'Confirm Selector Redemption',
+          description:
+            `Redeem **1× ${card.card_name}** for **${picked.label}**?\n` +
+            `This card will be consumed from your inventory.`,
+          confirmLabel: 'Confirm Redeem',
+          confirmCustomId: `card:sel_ok:${cardIndex}:${poolIndex}`,
+          cancelCustomId: 'nav:inventory',
+        })
+      );
     }
     const consumed = await consumeInventoryCard(
       env.DB,

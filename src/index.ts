@@ -29,6 +29,7 @@ import {
 } from './routes/shop-inventory';
 import { handleTradingComponent, handleTradingModal } from './routes/trading';
 import { handleVaultComponent } from './routes/vault';
+import { buildConfirmResponse } from './ui/confirm';
 import { buildDashboardResponse } from './ui/dashboard';
 
 export type { Env };
@@ -122,6 +123,22 @@ export default {
         }
 
         if (customId === 'dash:death_plus') {
+          const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
+          return jsonResponse(
+            buildConfirmResponse({
+              title: 'Confirm Death +1',
+              description:
+                `Record a death on save slot **${save.name}**?\n` +
+                `Current deaths: **${save.death_count ?? 0}** → **${(save.death_count ?? 0) + 1}**`,
+              confirmLabel: 'Confirm Death +1',
+              confirmCustomId: 'dash:death_ok',
+              cancelCustomId: 'nav:dashboard',
+              danger: true,
+            })
+          );
+        }
+
+        if (customId === 'dash:death_ok') {
           const save = await getOrCreateDefaultSave(env.DB, guildId, user.id);
           await incrementDeathCount(env.DB, save.save_id, 1);
           const updated = await getOrCreateDefaultSave(env.DB, guildId, user.id);

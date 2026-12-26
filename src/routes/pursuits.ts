@@ -18,6 +18,7 @@ import {
   getWeeklyPursuit,
 } from '../game/pursuits';
 import { calculateRechargedRerollsUsed } from '../game/rerolls';
+import { buildConfirmResponse } from '../ui/confirm';
 import {
   buildPursuitsHubResponse,
   buildRegularPursuitsResponse,
@@ -79,6 +80,19 @@ export async function handlePursuitsComponent(
   }
 
   if (customId === 'pursuit:daily_reroll') {
+    return jsonResponse(
+      buildConfirmResponse({
+        title: 'Confirm Daily Pursuit Reroll',
+        description:
+          "Use **1 Legendary Chibi Free Reroll** to roll a different Today's Daily Pursuit?",
+        confirmLabel: 'Confirm Reroll',
+        confirmCustomId: 'pursuit:daily_reroll_ok',
+        cancelCustomId: 'nav:pursuits',
+      })
+    );
+  }
+
+  if (customId === 'pursuit:daily_reroll_ok') {
     const [save, settings] = await Promise.all([
       getOrCreateDefaultSave(env.DB, guildId, user.id),
       getGuildSettings(env.DB, guildId),
