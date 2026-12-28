@@ -56,3 +56,8 @@ None — **Supply Crate V1** core is complete and deployed green (`52292909241`)
   2. **Wiki / external page URLs** (like `wiki.gg` page links) don't render as thumbnails unless they point directly to an image file (`.png`/`.jpg`/`.webp`).
   3. **Empty assets picker** happens if the bot lacks `Read Message History` in the chosen assets channel, or if the image messages weren't found as `image/*` attachments.
 - **V2 Plan:** Switch `#catalog` to 1 embed per item (or a per-item view) to render `thumbnail`/`image` reliably, and test Discord modal `File Upload` or a dedicated image hosting flow.
+
+## Future Additions (Saved for V2+)
+- **Custom `quality_label` column on `items`:** Save the owner-entered quality name (1-column D1 migration) and show it next to the item name in `#catalog` (hide when blank).
+- **Predefined quality presets:** Reusable quality lists defined per shop by the Shop Owner.
+- **`#showcase` channel:** Full-size image cards with **`Order`** + **`View Catalog`** buttons for visual/screenshot-heavy shop types.
