@@ -211,11 +211,14 @@ export async function handleTicketOpen(
     type: shop.owner_type === 'role' ? 0 : 1,
     allow: ALLOW_BITS,
   });
-  overwritesMap.set(env.DISCORD_APPLICATION_ID, {
-    id: env.DISCORD_APPLICATION_ID,
-    type: 1,
-    allow: ALLOW_BITS,
-  });
+  const botId = interaction.application_id || env.DISCORD_APPLICATION_ID;
+  if (botId) {
+    overwritesMap.set(botId, {
+      id: botId,
+      type: 1,
+      allow: ALLOW_BITS,
+    });
+  }
   const overwrites = Array.from(overwritesMap.values());
 
   let ticketChannel: { id: string; name: string };
