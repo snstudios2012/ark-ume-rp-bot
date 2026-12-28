@@ -69,7 +69,7 @@ export function buildCategoryEmbed(
     const fees = formatResourceMap(parseResourceJson(item.fees_prim_json));
     lines.push(
       `**${item.name}**${statusBadge}` +
-        (item.quality_mode === 'dual' ? ' *(Prim / HQ)*' : '') +
+        (item.quality_mode === 'dual' ? ' *(Has Quality)*' : '') +
         `\nMaterials: ${mats === 'None' ? 'None' : mats.replace(/\n/g, ', ')}` +
         `\nFees: ${fees === 'None' ? 'None' : fees.replace(/\n/g, ', ')}`,
     );
@@ -153,12 +153,6 @@ export function buildManageMenuPayload(shop: ShopRow) {
             style: ButtonStyle.SECONDARY,
             label: 'Events',
             custom_id: `sc:mgr:events:${shop.id}`,
-          },
-          {
-            type: ComponentType.BUTTON,
-            style: ButtonStyle.SECONDARY,
-            label: 'Set Image',
-            custom_id: `sc:mgr:set_img:${shop.id}`,
           },
           {
             type: ComponentType.BUTTON,

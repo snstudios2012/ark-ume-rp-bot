@@ -224,3 +224,33 @@ export async function updateShopConfig(
     .bind(...params)
     .run();
 }
+
+export async function deleteOrDeactivateShop(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+): Promise<'deleted' | 'deactivated'> {
+  const hasOrder = await db
+    .prepare('SELECT 1 AS x FROM orders WHERE guild_id = ? AND shop_id = ? LIMIT 1')
+    .bind(guildId, shopId)
+    .first<{ x: number }>();
+
+  if (hasOrder) {
+    await db
+      .prepare('UPDATE shops SET is_active = 0, updated_at = ? WHERE guild_id = ? AND id = ?')
+      .bind(nowEpoch(), guildId, shopId)
+      .run();
+    return 'deactivated';
+  }
+
+  await db.batch([
+    db.prepare('DELETE FROM bundle_items WHERE bundle_id IN (SELECT id FROM bundles WHERE guild_id = ? AND shop_id = ?)').bind(guildId, shopId),
+    db.prepare('DELETE FROM bundles WHERE guild_id = ? AND shop_id = ?').bind(guildId, shopId),
+    db.prepare('DELETE FROM items WHERE guild_id = ? AND shop_id = ?').bind(guildId, shopId),
+    db.prepare('DELETE FROM categories WHERE guild_id = ? AND shop_id = ?').bind(guildId, shopId),
+    db.prepare('DELETE FROM events WHERE guild_id = ? AND shop_id = ?').bind(guildId, shopId),
+    db.prepare('DELETE FROM order_counters WHERE guild_id = ? AND shop_id = ?').bind(guildId, shopId),
+    db.prepare('DELETE FROM shops WHERE guild_id = ? AND id = ?').bind(guildId, shopId),
+  ]);
+  return 'deleted';
+}

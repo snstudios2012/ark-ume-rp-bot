@@ -1,6 +1,7 @@
 import { type Env, SHOP_DEFAULTS } from '../config';
 import {
   createShop,
+  deleteOrDeactivateShop,
   getShopByPrefix,
   type ShopRow,
   updateShopConfig,
@@ -300,12 +301,19 @@ export function buildShopPanelData(draft: ShopDraft) {
             label: isCreate ? 'Save & Create' : 'Save Changes',
             custom_id: saveId,
           },
-          {
-            type: ComponentType.BUTTON,
-            style: ButtonStyle.SECONDARY,
-            label: 'Cancel',
-            custom_id: 'sc:sp:cancel',
-          },
+          isCreate
+            ? {
+                type: ComponentType.BUTTON,
+                style: ButtonStyle.SECONDARY,
+                label: 'Cancel',
+                custom_id: 'sc:sp:cancel',
+              }
+            : {
+                type: ComponentType.BUTTON,
+                style: ButtonStyle.DANGER,
+                label: 'Delete Shop',
+                custom_id: `sc:sp:delete:${draft.shopId}`,
+              },
         ],
       },
     ],
@@ -342,6 +350,51 @@ export async function handleShopPanelComponent(
     return jsonResponse({
       type: InteractionResponseType.UPDATE_MESSAGE,
       data: { content: 'Cancelled shop setup.', embeds: [], components: [] },
+    });
+  }
+
+  if (action.startsWith('delete:')) {
+    const targetShopId = action.slice('delete:'.length);
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: {
+        content:
+          'Are you sure you want to delete this shop?\n' +
+          '_Shops with past orders are deactivated instead so order history stays intact._',
+        embeds: [],
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: ComponentType.BUTTON,
+                style: ButtonStyle.DANGER,
+                label: 'Confirm Delete',
+                custom_id: `sc:sp:delete_confirm:${targetShopId}`,
+              },
+              {
+                type: ComponentType.BUTTON,
+                style: ButtonStyle.SECONDARY,
+                label: 'Cancel',
+                custom_id: 'sc:sp:cancel',
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action.startsWith('delete_confirm:')) {
+    const targetShopId = action.slice('delete_confirm:'.length);
+    const result = await deleteOrDeactivateShop(env.DB, guildId, targetShopId);
+    const msg =
+      result === 'deleted'
+        ? 'Shop permanently deleted.'
+        : 'Shop has past orders, so it was **deactivated** to preserve order history.';
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: { content: msg, embeds: [], components: [] },
     });
   }
 
