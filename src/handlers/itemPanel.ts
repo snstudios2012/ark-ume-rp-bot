@@ -66,21 +66,38 @@ function parseMapFromField(val: string | undefined): ResourceMap {
   return out;
 }
 
+function readMetaFromComponents(interaction: DiscordInteraction): {
+  mode: 'create' | 'edit';
+  shopId: string;
+  categoryId: string;
+  itemId?: string;
+} | null {
+  const msg = (interaction as unknown as {
+    message?: { components?: Array<{ components?: Array<{ custom_id?: string }> }> };
+  }).message;
+  for (const row of msg?.components ?? []) {
+    for (const c of row.components ?? []) {
+      const id = c.custom_id ?? '';
+      if (id.startsWith('sc:ip:save:c:')) {
+        const [, , , , shopId, categoryId] = id.split(':');
+        if (shopId && categoryId) return { mode: 'create', shopId, categoryId };
+      }
+      if (id.startsWith('sc:ip:save:e:')) {
+        const [, , , , shopId, itemId] = id.split(':');
+        if (shopId && itemId) return { mode: 'edit', shopId, categoryId: '', itemId };
+      }
+    }
+  }
+  return null;
+}
+
 function readItemDraft(interaction: DiscordInteraction): ItemDraft | null {
   const msg = (interaction as unknown as {
-    message?: { embeds?: Array<{ title?: string; fields?: Array<{ name: string; value: string }>; footer?: { text?: string } }> };
+    message?: { embeds?: Array<{ fields?: Array<{ name: string; value: string }> }> };
   }).message;
   const embed = msg?.embeds?.[0];
-  if (!embed?.footer?.text) return null;
-
-  // Footer carries compact key=val metadata (no ugly JSON blob!)
-  // Format: create|shopId|catId  or  edit|shopId|catId|itemId
-  const meta = embed.footer.text.split('|');
-  const mode = meta[0] === 'edit' ? 'edit' : 'create';
-  const shopId = meta[1];
-  const categoryId = meta[2];
-  const itemId = meta[3] || undefined;
-  if (!shopId || !categoryId) return null;
+  const meta = readMetaFromComponents(interaction);
+  if (!embed || !meta) return null;
 
   const field = (name: string) => embed.fields?.find((f) => f.name === name)?.value ?? '';
   const nameVal = field('Item Name');
@@ -93,10 +110,10 @@ function readItemDraft(interaction: DiscordInteraction): ItemDraft | null {
   const qualityLabel = hasQuality && qualityVal !== 'Yes' ? qualityVal : '';
 
   return {
-    mode,
-    shopId,
-    categoryId,
-    itemId,
+    mode: meta.mode,
+    shopId: meta.shopId,
+    categoryId: meta.categoryId,
+    itemId: meta.itemId,
     name: nameVal === '_Not set_' ? '' : nameVal,
     hasQuality,
     qualityLabel,
@@ -107,10 +124,10 @@ function readItemDraft(interaction: DiscordInteraction): ItemDraft | null {
 }
 
 export function buildItemPanelData(draft: ItemDraft) {
-  const footer =
+  const saveCustomId =
     draft.mode === 'edit' && draft.itemId
-      ? `edit|${draft.shopId}|${draft.categoryId}|${draft.itemId}`
-      : `create|${draft.shopId}|${draft.categoryId}`;
+      ? `sc:ip:save:e:${draft.shopId}:${draft.itemId}`
+      : `sc:ip:save:c:${draft.shopId}:${draft.categoryId}`;
 
   const qualityDisplay = draft.hasQuality
     ? draft.qualityLabel || 'Yes'
@@ -129,7 +146,6 @@ export function buildItemPanelData(draft: ItemDraft) {
           { name: 'Materials', value: formatMap(draft.mats).slice(0, 1024), inline: true },
           { name: 'Fees', value: formatMap(draft.fees).slice(0, 1024), inline: true },
         ],
-        footer: { text: footer },
       },
     ],
     flags: 1 << 6,
@@ -199,7 +215,7 @@ export function buildItemPanelData(draft: ItemDraft) {
             type: ComponentType.BUTTON,
             style: ButtonStyle.SUCCESS,
             label: 'Save Item',
-            custom_id: 'sc:ip:save',
+            custom_id: saveCustomId,
           },
           {
             type: ComponentType.BUTTON,
@@ -431,9 +447,15 @@ export async function handleItemPanelComponent(
     });
   }
 
-  if (action === 'save') {
+  if (action.startsWith('save')) {
     if (!draft.name.trim()) {
-      return ephemeralReply('Please set an **Item Name** before saving.');
+      return ephemeralReply('Please set an **Item Name** before saving (or tap **Cancel**).');
+    }
+    if (Object.keys(draft.mats).length === 0) {
+      return ephemeralReply('Please add at least one **Material** before saving (or tap **Cancel**).');
+    }
+    if (Object.keys(draft.fees).length === 0) {
+      return ephemeralReply('Please add at least one **Fee** before saving (or tap **Cancel**).');
     }
     const qualityMode: QualityMode = draft.hasQuality ? 'dual' : 'single';
     if (draft.mode === 'edit' && draft.itemId) {
