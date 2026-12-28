@@ -214,8 +214,31 @@ export async function updateItem(
     status: CatalogStatus;
     mats_prim_json: string;
     fees_prim_json: string;
+    image_url?: string | null;
   },
 ): Promise<void> {
+  if (patch.image_url !== undefined) {
+    await db
+      .prepare(
+        `UPDATE items
+         SET name = ?, quality_mode = ?, status = ?, mats_prim_json = ?, fees_prim_json = ?, image_url = ?, updated_at = ?
+         WHERE guild_id = ? AND shop_id = ? AND id = ?`,
+      )
+      .bind(
+        patch.name,
+        patch.quality_mode,
+        patch.status,
+        patch.mats_prim_json,
+        patch.fees_prim_json,
+        patch.image_url,
+        nowEpoch(),
+        guildId,
+        shopId,
+        itemId,
+      )
+      .run();
+    return;
+  }
   await db
     .prepare(
       `UPDATE items

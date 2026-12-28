@@ -16,6 +16,10 @@ import {
   InteractionResponseType,
   jsonResponse,
 } from '../discord/types';
+import {
+  normalizeExternalImageUrl,
+  resolveAssetFromMessageLink,
+} from '../services/assets';
 import { postOrSyncCatalog } from '../services/catalogSync';
 import { parseResourceJson, type ResourceMap } from '../services/resources';
 import { ButtonStyle, ComponentType } from '../ui/catalog';
@@ -31,6 +35,7 @@ interface ItemDraft {
   status: CatalogStatus;
   mats: ResourceMap;
   fees: ResourceMap;
+  imageUrl: string;
 }
 
 const ITEM_DRAFT_MARKER = 'Item Builder';
@@ -109,6 +114,10 @@ function readItemDraft(interaction: DiscordInteraction): ItemDraft | null {
   const hasQuality = qualityVal !== 'No' && qualityVal !== '_None_' && qualityVal !== '';
   const qualityLabel = hasQuality && qualityVal !== 'Yes' ? qualityVal : '';
 
+  const thumbnailUrl = (
+    embed as { thumbnail?: { url?: string } }
+  ).thumbnail?.url ?? '';
+
   return {
     mode: meta.mode,
     shopId: meta.shopId,
@@ -120,6 +129,7 @@ function readItemDraft(interaction: DiscordInteraction): ItemDraft | null {
     status,
     mats: parseMapFromField(field('Materials')),
     fees: parseMapFromField(field('Fees')),
+    imageUrl: thumbnailUrl,
   };
 }
 
@@ -139,12 +149,14 @@ export function buildItemPanelData(draft: ItemDraft) {
         title: `${ITEM_DRAFT_MARKER} — ${draft.mode === 'edit' ? 'Edit Item' : 'Add Item'}`,
         description:
           'Use the dropdowns and buttons below to configure this item, then tap **Save Item**.',
+        ...(draft.imageUrl ? { thumbnail: { url: draft.imageUrl } } : {}),
         fields: [
           { name: 'Item Name', value: draft.name || '_Not set_', inline: true },
           { name: 'Quality', value: qualityDisplay, inline: true },
           { name: 'Status', value: draft.status, inline: true },
           { name: 'Materials', value: formatMap(draft.mats).slice(0, 1024), inline: true },
           { name: 'Fees', value: formatMap(draft.fees).slice(0, 1024), inline: true },
+          { name: 'Image', value: draft.imageUrl ? 'Set' : '_None_', inline: true },
         ],
       },
     ],
@@ -213,6 +225,22 @@ export function buildItemPanelData(draft: ItemDraft) {
         components: [
           {
             type: ComponentType.BUTTON,
+            style: ButtonStyle.SECONDARY,
+            label: draft.imageUrl ? 'Change Image' : 'Set Image',
+            custom_id: 'sc:ip:modal_img',
+          },
+          ...(draft.imageUrl
+            ? [
+                {
+                  type: ComponentType.BUTTON,
+                  style: ButtonStyle.SECONDARY,
+                  label: 'Remove Image',
+                  custom_id: 'sc:ip:rm_img',
+                },
+              ]
+            : []),
+          {
+            type: ComponentType.BUTTON,
             style: ButtonStyle.SUCCESS,
             label: 'Save Item',
             custom_id: saveCustomId,
@@ -242,6 +270,7 @@ export function openAddItemPanel(shopId: string, categoryId: string): Response {
       status: 'available',
       mats: {},
       fees: {},
+      imageUrl: '',
     }),
   });
 }
@@ -260,6 +289,7 @@ export function openEditItemPanel(item: ItemRow): Response {
       status: item.status,
       mats: parseResourceJson(item.mats_prim_json),
       fees: parseResourceJson(item.fees_prim_json),
+      imageUrl: item.image_url ?? '',
     }),
   });
 }
@@ -447,6 +477,40 @@ export async function handleItemPanelComponent(
     });
   }
 
+  if (action === 'modal_img') {
+    return jsonResponse({
+      type: InteractionResponseType.MODAL,
+      data: {
+        custom_id: 'sc:ip_modal:img',
+        title: 'Set Item Image (Optional)',
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: ComponentType.TEXT_INPUT,
+                custom_id: 'img_url',
+                label: 'Image URL or #bot-assets message link',
+                style: 1,
+                required: true,
+                value: draft.imageUrl,
+                placeholder: 'Paste https:// URL or message link',
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'rm_img') {
+    draft.imageUrl = '';
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: buildItemPanelData(draft),
+    });
+  }
+
   if (action.startsWith('save')) {
     if (!draft.name.trim()) {
       return ephemeralReply('Please set an **Item Name** before saving (or tap **Cancel**).');
@@ -467,6 +531,7 @@ export async function handleItemPanelComponent(
         status: draft.status,
         mats_prim_json: JSON.stringify(draft.mats),
         fees_prim_json: JSON.stringify(draft.fees),
+        image_url: draft.imageUrl || null,
       });
       ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
       return jsonResponse({
@@ -492,7 +557,7 @@ export async function handleItemPanelComponent(
       fees_prim_json: JSON.stringify(draft.fees),
       mats_hq_json: null,
       fees_hq_json: null,
-      image_url: null,
+      image_url: draft.imageUrl || null,
       asset_channel_id: null,
       asset_message_id: null,
       stock_qty: null,
@@ -533,6 +598,14 @@ export async function handleItemPanelModal(
   } else if (action === 'quality') {
     draft.hasQuality = true;
     draft.qualityLabel = getModalValue(interaction, 'quality_label').trim();
+  } else if (action === 'img') {
+    const raw = getModalValue(interaction, 'img_url').trim();
+    const resolved = await resolveAssetFromMessageLink(env.DISCORD_TOKEN, raw).catch(() => null);
+    const extUrl = resolved?.imageUrl ?? normalizeExternalImageUrl(raw);
+    if (!extUrl) {
+      return ephemeralReply('Please enter a valid `https://` image URL or Discord `#bot-assets` message link.');
+    }
+    draft.imageUrl = extUrl;
   } else if (action === 'add_mat' || action === 'add_fee') {
     const entryName = getModalValue(interaction, 'entry_name').trim();
     const qty = parseInt(getModalValue(interaction, 'entry_qty').trim(), 10);
