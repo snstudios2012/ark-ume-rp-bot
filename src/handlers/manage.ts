@@ -4,9 +4,11 @@ import {
   createBundleWithItems,
   createCategory,
   createItem,
+  deleteBundleIfUnused,
   deleteItemIfUnused,
   type FeeRule,
   getItemById,
+  listBundlesByShop,
   listCategories,
   listItemsByShop,
   type QualityMode,
@@ -678,13 +680,28 @@ export async function handleManageComponent(
   }
 
   if (action === 'delete_item') {
-    const items = await listItemsByShop(env.DB, guildId, shop.id, true);
-    if (items.length === 0) return ephemeralReply('No items found to delete.');
+    const [items, bundles] = await Promise.all([
+      listItemsByShop(env.DB, guildId, shop.id, true),
+      listBundlesByShop(env.DB, guildId, shop.id, true),
+    ]);
+    const options: Array<{ label: string; value: string; description: string }> = [
+      ...items.map((i) => ({
+        label: i.name.slice(0, 100),
+        value: `item:${i.id}`,
+        description: `Item • ${i.status}`,
+      })),
+      ...bundles.map((b) => ({
+        label: `📦 ${b.name}`.slice(0, 100),
+        value: `bundle:${b.id}`,
+        description: `Bundle • ${b.status}`,
+      })),
+    ];
+    if (options.length === 0) return ephemeralReply('No items or bundles found to delete.');
     return jsonResponse({
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
       data: {
         content:
-          'Select an unused item to delete (items linked to bundles or past orders cannot be deleted — mark them **Discontinued** instead):',
+          'Select an unused item or bundle to delete (entries linked to bundles or past orders cannot be deleted — mark them **Discontinued** instead):',
         flags: 1 << 6,
         components: [
           {
@@ -693,12 +710,8 @@ export async function handleManageComponent(
               {
                 type: 3,
                 custom_id: `sc:mgr:delete_item_pick:${shop.id}`,
-                placeholder: 'Choose item to delete...',
-                options: items.slice(0, 25).map((i) => ({
-                  label: i.name.slice(0, 100),
-                  value: i.id,
-                  description: i.status,
-                })),
+                placeholder: 'Choose item or bundle to delete...',
+                options: options.slice(0, 25),
               },
             ],
           },
@@ -708,8 +721,21 @@ export async function handleManageComponent(
   }
 
   if (action === 'delete_item_pick') {
-    const itemId = interaction.data?.values?.[0];
-    if (!itemId) return ephemeralReply('No item selected.');
+    const picked = interaction.data?.values?.[0];
+    if (!picked) return ephemeralReply('Nothing selected.');
+
+    if (picked.startsWith('bundle:')) {
+      const bundleId = picked.slice('bundle:'.length);
+      const bundles = await listBundlesByShop(env.DB, guildId, shop.id, true);
+      const bundle = bundles.find((b) => b.id === bundleId);
+      if (!bundle) return ephemeralReply('Bundle not found.');
+      const res = await deleteBundleIfUnused(env.DB, guildId, shop.id, bundleId);
+      if (!res.ok) return ephemeralReply(res.reason);
+      ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
+      return ephemeralReply(`Deleted bundle **${bundle.name}** and synced <#${shop.catalog_channel_id}>.`);
+    }
+
+    const itemId = picked.startsWith('item:') ? picked.slice('item:'.length) : picked;
     const item = await getItemById(env.DB, guildId, shop.id, itemId);
     if (!item) return ephemeralReply('Item not found.');
     const res = await deleteItemIfUnused(env.DB, guildId, shop.id, itemId);

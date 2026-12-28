@@ -351,4 +351,32 @@ export async function deleteItemIfUnused(
   return { ok: true };
 }
 
+export async function deleteBundleIfUnused(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+  bundleId: string,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const inOrder = await db
+    .prepare(
+      `SELECT 1 AS x FROM order_items WHERE guild_id = ? AND kind = 'bundle' AND ref_id = ? LIMIT 1`,
+    )
+    .bind(guildId, bundleId)
+    .first<{ x: number }>();
+  if (inOrder) {
+    return {
+      ok: false,
+      reason: 'This bundle has past order history. Mark it **Discontinued** instead.',
+    };
+  }
+
+  await db.batch([
+    db.prepare('DELETE FROM bundle_items WHERE bundle_id = ?').bind(bundleId),
+    db
+      .prepare('DELETE FROM bundles WHERE guild_id = ? AND shop_id = ? AND id = ?')
+      .bind(guildId, shopId, bundleId),
+  ]);
+  return { ok: true };
+}
+
 
