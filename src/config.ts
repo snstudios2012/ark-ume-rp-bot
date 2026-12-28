@@ -1,9 +1,14 @@
 export interface Env {
   DB: D1Database;
   DISCORD_TOKEN: string;
+  DISCORD_BOT_TOKEN?: string;
   DISCORD_PUBLIC_KEY: string;
   DISCORD_APPLICATION_ID: string;
   ASSET_UPLOAD_MODE?: 'upload' | 'link_fallback';
+}
+
+export function getDiscordToken(env: Env): string {
+  return env.DISCORD_TOKEN ?? env.DISCORD_BOT_TOKEN ?? '';
 }
 
 export const SHOP_DEFAULTS = {

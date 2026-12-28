@@ -30,9 +30,9 @@ const commands = [
     options: [
       {
         name: 'assets_channel',
-        description: 'Private channel used to store optional catalog images.',
+        description: 'Optional: pick here directly, or leave blank to open the setup panel.',
         type: OPTION_TYPE.CHANNEL,
-        required: true,
+        required: false,
         channel_types: [CHANNEL_TEXT],
       },
     ],

@@ -1,5 +1,5 @@
 import type { Env } from './config';
-import { handleSetupCommand } from './commands/setup';
+import { handleSetupCommand, handleSetupComponent } from './commands/setup';
 import { handleShopCommand } from './commands/shop';
 import {
   type DiscordInteraction,
@@ -41,6 +41,9 @@ async function handleInteraction(
 
   if (interaction.type === InteractionType.MESSAGE_COMPONENT) {
     const customId = interaction.data?.custom_id ?? '';
+    if (customId.startsWith('sc:setup:')) {
+      return handleSetupComponent(interaction, env, ctx);
+    }
     if (customId.startsWith('sc:manage:') || customId.startsWith('sc:mgr:')) {
       return handleManageComponent(interaction, env, ctx);
     }
@@ -100,8 +103,12 @@ export default {
       return new Response('Invalid JSON body', { status: 400 });
     }
 
+    const normalizedEnv: Env = env.DISCORD_TOKEN
+      ? env
+      : { ...env, DISCORD_TOKEN: env.DISCORD_BOT_TOKEN ?? '' };
+
     try {
-      return await handleInteraction(interaction, env, ctx);
+      return await handleInteraction(interaction, normalizedEnv, ctx);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error('Unhandled interaction error:', msg);
@@ -110,7 +117,10 @@ export default {
   },
 
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    const normalizedEnv: Env = env.DISCORD_TOKEN
+      ? env
+      : { ...env, DISCORD_TOKEN: env.DISCORD_BOT_TOKEN ?? '' };
     const { runHourlyDraftReminders } = await import('./services/cron');
-    await runHourlyDraftReminders(env);
+    await runHourlyDraftReminders(normalizedEnv);
   },
 };
