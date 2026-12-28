@@ -183,9 +183,10 @@ export async function handleSetupComponent(
     const name = interaction.data?.values?.[0];
     if (!name) return ephemeralReply('No currency selected.');
     await removeGuildCurrency(env.DB, guildId, name);
+    const { flags: _flags, ...updateData } = await buildSetupPanelData(env.DB, guildId);
     return jsonResponse({
       type: InteractionResponseType.UPDATE_MESSAGE,
-      data: await buildSetupPanelData(env.DB, guildId),
+      data: updateData,
     });
   }
 
@@ -205,9 +206,10 @@ export async function handleSetupModal(
     const name = getModalValue(interaction, 'currency_name').trim();
     if (!name) return ephemeralReply('Currency name cannot be empty.');
     await addGuildCurrency(env.DB, guildId, name);
+    const { flags: _flags, ...updateData } = await buildSetupPanelData(env.DB, guildId);
     return jsonResponse({
       type: InteractionResponseType.UPDATE_MESSAGE,
-      data: await buildSetupPanelData(env.DB, guildId),
+      data: updateData,
     });
   }
 
