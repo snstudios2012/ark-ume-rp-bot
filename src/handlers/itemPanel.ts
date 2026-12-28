@@ -8,7 +8,9 @@ import {
   slugifyKey,
   updateItem,
 } from '../db/catalog';
+import { getGuildSettings } from '../db/guildSettings';
 import { getShopById } from '../db/shops';
+import { fetchMessageAttachmentUrl } from '../discord/api';
 import { canManageShop } from '../discord/permissions';
 import {
   type DiscordInteraction,
@@ -17,8 +19,10 @@ import {
   jsonResponse,
 } from '../discord/types';
 import {
+  listChannelImagesPage,
   normalizeExternalImageUrl,
   resolveAssetFromMessageLink,
+  stripCdnQueryParams,
 } from '../services/assets';
 import { postOrSyncCatalog } from '../services/catalogSync';
 import { parseResourceJson, type ResourceMap } from '../services/resources';
@@ -477,12 +481,127 @@ export async function handleItemPanelComponent(
     });
   }
 
-  if (action === 'modal_img') {
+  if (action === 'modal_img' || action.startsWith('img_page:')) {
+    const guildSettings = await getGuildSettings(env.DB, guildId);
+    const assetsChannelId = shop.assets_channel_id ?? guildSettings?.assets_channel_id ?? null;
+    const beforeId = action.startsWith('img_page:') ? action.slice('img_page:'.length) : undefined;
+
+    if (!assetsChannelId) {
+      return jsonResponse({
+        type: InteractionResponseType.MODAL,
+        data: {
+          custom_id: 'sc:ip_modal:img',
+          title: 'Set Item Image (Optional)',
+          components: [
+            {
+              type: ComponentType.ACTION_ROW,
+              components: [
+                {
+                  type: ComponentType.TEXT_INPUT,
+                  custom_id: 'img_url',
+                  label: 'Image URL (https://)',
+                  style: 1,
+                  required: true,
+                  value: draft.imageUrl,
+                  placeholder: 'Paste https:// image URL',
+                },
+              ],
+            },
+          ],
+        },
+      });
+    }
+
+    const { images, nextBeforeId } = await listChannelImagesPage(
+      env.DISCORD_TOKEN,
+      assetsChannelId,
+      beforeId,
+    );
+
+    const panel = buildItemPanelData(draft);
+    const pickerRows: Array<{ type: number; components: unknown[] }> = [];
+    if (images.length > 0) {
+      pickerRows.push({
+        type: ComponentType.ACTION_ROW,
+        components: [
+          {
+            type: 3,
+            custom_id: 'sc:ip:img_pick',
+            placeholder: 'Pick an image from assets channel...',
+            options: images.map((img) => ({
+              label: img.label,
+              value: `${assetsChannelId}:${img.messageId}`,
+            })),
+          },
+        ],
+      });
+    }
+    pickerRows.push({
+      type: ComponentType.ACTION_ROW,
+      components: [
+        ...(nextBeforeId
+          ? [
+              {
+                type: ComponentType.BUTTON,
+                style: ButtonStyle.SECONDARY,
+                label: 'Older Images ▶',
+                custom_id: `sc:ip:img_page:${nextBeforeId}`,
+              },
+            ]
+          : []),
+        {
+          type: ComponentType.BUTTON,
+          style: ButtonStyle.PRIMARY,
+          label: 'Paste URL',
+          custom_id: 'sc:ip:img_url_modal',
+        },
+        {
+          type: ComponentType.BUTTON,
+          style: ButtonStyle.SECONDARY,
+          label: 'Back',
+          custom_id: 'sc:ip:img_back',
+        },
+      ],
+    });
+    // Keep Save button row hidden in picker, put meta in a tiny Save button row
+    const saveRow = panel.components[panel.components.length - 1];
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: {
+        ...panel,
+        components: [...pickerRows, saveRow],
+      },
+    });
+  }
+
+  if (action === 'img_back') {
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: buildItemPanelData(draft),
+    });
+  }
+
+  if (action === 'img_pick') {
+    const picked = interaction.data?.values?.[0] ?? '';
+    const [chId, msgId] = picked.split(':');
+    if (chId && msgId) {
+      const rawUrl = await fetchMessageAttachmentUrl(env.DISCORD_TOKEN, chId, msgId).catch(() => null);
+      if (rawUrl) {
+        draft.imageUrl = stripCdnQueryParams(rawUrl);
+      }
+    }
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: buildItemPanelData(draft),
+    });
+  }
+
+  if (action === 'img_url_modal') {
     return jsonResponse({
       type: InteractionResponseType.MODAL,
       data: {
         custom_id: 'sc:ip_modal:img',
-        title: 'Set Item Image (Optional)',
+        title: 'Set Item Image URL',
         components: [
           {
             type: ComponentType.ACTION_ROW,
@@ -490,11 +609,11 @@ export async function handleItemPanelComponent(
               {
                 type: ComponentType.TEXT_INPUT,
                 custom_id: 'img_url',
-                label: 'Image URL or #bot-assets message link',
+                label: 'Image URL (https://)',
                 style: 1,
                 required: true,
                 value: draft.imageUrl,
-                placeholder: 'Paste https:// URL or message link',
+                placeholder: 'Paste https:// image URL',
               },
             ],
           },

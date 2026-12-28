@@ -96,3 +96,49 @@ export function normalizeExternalImageUrl(rawUrl: string): string | null {
     return null;
   }
 }
+
+export interface ChannelImageEntry {
+  messageId: string;
+  label: string;
+  url: string;
+}
+
+export async function listChannelImagesPage(
+  token: string,
+  channelId: string,
+  beforeMessageId?: string,
+): Promise<{ images: ChannelImageEntry[]; nextBeforeId: string | null }> {
+  const qs = beforeMessageId ? `?limit=25&before=${beforeMessageId}` : '?limit=25';
+  const res = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages${qs}`, {
+    headers: { Authorization: `Bot ${token}` },
+  });
+  if (!res.ok) {
+    return { images: [], nextBeforeId: null };
+  }
+  const messages = (await res.json()) as Array<{
+    id: string;
+    content?: string;
+    attachments?: Array<{ url: string; filename?: string; content_type?: string }>;
+  }>;
+
+  const images: ChannelImageEntry[] = [];
+  for (const m of messages) {
+    for (const att of m.attachments ?? []) {
+      const isImage =
+        att.content_type?.startsWith('image/') ||
+        /\.(png|jpe?g|gif|webp)$/i.test(att.filename ?? '');
+      if (!isImage) continue;
+      const caption = m.content?.trim();
+      const label = (caption || att.filename || 'Image').slice(0, 100);
+      images.push({
+        messageId: m.id,
+        label,
+        url: stripCdnQueryParams(att.url),
+      });
+    }
+  }
+
+  const nextBeforeId = messages.length === 25 ? messages[messages.length - 1].id : null;
+  return { images: images.slice(0, 25), nextBeforeId };
+}
+
