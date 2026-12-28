@@ -16,18 +16,26 @@ export function parseResourceList(input: string | null | undefined): ResourceMap
     let qty = 0;
 
     const timesMatch = line.match(/^(\d+)\s*[xX×]\s*(.+)$/);
+    const trailingTimesMatch = line.match(/^(.+?)\s*[xX×]\s*(\d+)$/);
     const colonMatch = line.match(/^(.+?)\s*[:=]\s*(\d+)$/);
     const spaceMatch = line.match(/^(\d+)\s+(.+)$/);
+    const trailingSpaceMatch = line.match(/^(.+?)\s+(\d+)$/);
 
     if (timesMatch) {
       qty = parseInt(timesMatch[1], 10);
       name = timesMatch[2].trim();
+    } else if (trailingTimesMatch) {
+      name = trailingTimesMatch[1].trim();
+      qty = parseInt(trailingTimesMatch[2], 10);
     } else if (colonMatch) {
       name = colonMatch[1].trim();
       qty = parseInt(colonMatch[2], 10);
     } else if (spaceMatch) {
       qty = parseInt(spaceMatch[1], 10);
       name = spaceMatch[2].trim();
+    } else if (trailingSpaceMatch) {
+      name = trailingSpaceMatch[1].trim();
+      qty = parseInt(trailingSpaceMatch[2], 10);
     } else {
       continue;
     }

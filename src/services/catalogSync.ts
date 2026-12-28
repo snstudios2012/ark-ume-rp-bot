@@ -12,23 +12,74 @@ import {
   buildEmptyCatalogPayload,
 } from '../ui/catalog';
 
+interface ChannelMsg {
+  id: string;
+  author?: { id: string; bot?: boolean };
+  components?: Array<{
+    components?: Array<{ custom_id?: string }>;
+  }>;
+}
+
+function isShopCatalogMessage(msg: ChannelMsg, shopId: string): boolean {
+  const targetOrderId = `sc:order:${shopId}`;
+  for (const row of msg.components ?? []) {
+    for (const c of row.components ?? []) {
+      if (c.custom_id === targetOrderId) return true;
+    }
+  }
+  return false;
+}
+
+async function findExistingCatalogMessageId(
+  token: string,
+  channelId: string,
+  shopId: string,
+): Promise<string | null> {
+  try {
+    const messages = await discordFetch<ChannelMsg[]>(
+      token,
+      `/channels/${channelId}/messages?limit=15`,
+    );
+    const matching = messages.filter((m) => isShopCatalogMessage(m, shopId));
+    if (matching.length === 0) return null;
+
+    // Keep the most recent matching message, delete any older duplicates.
+    const [keep, ...extras] = matching;
+    for (const extra of extras) {
+      await discordFetch(token, `/channels/${channelId}/messages/${extra.id}`, {
+        method: 'DELETE',
+      }).catch(() => {});
+    }
+    return keep.id;
+  } catch {
+    return null;
+  }
+}
+
 async function postOrEditMessage(
   token: string,
   channelId: string,
+  shopId: string,
   existingMessageId: string | null | undefined,
   payload: Record<string, unknown>,
 ): Promise<string> {
-  if (existingMessageId) {
+  let targetId = existingMessageId ?? null;
+  if (!targetId) {
+    targetId = await findExistingCatalogMessageId(token, channelId, shopId);
+  }
+
+  if (targetId) {
     try {
-      await discordFetch(token, `/channels/${channelId}/messages/${existingMessageId}`, {
+      await discordFetch(token, `/channels/${channelId}/messages/${targetId}`, {
         method: 'PATCH',
         body: JSON.stringify(payload),
       });
-      return existingMessageId;
+      return targetId;
     } catch {
       // Fall back to posting a fresh message if the old one was deleted or inaccessible.
     }
   }
+
   const created = await discordFetch<{ id: string }>(
     token,
     `/channels/${channelId}/messages`,
@@ -50,6 +101,7 @@ export async function postOrSyncCatalog(
     await postOrEditMessage(
       token,
       shop.catalog_channel_id,
+      shop.id,
       null,
       buildEmptyCatalogPayload(shop),
     );
@@ -94,6 +146,7 @@ export async function postOrSyncCatalog(
   const messageId = await postOrEditMessage(
     token,
     shop.catalog_channel_id,
+    shop.id,
     anchorCategory.catalog_message_id,
     payload,
   );
