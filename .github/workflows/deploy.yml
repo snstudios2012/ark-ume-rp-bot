@@ -1,4 +1,4 @@
-name: Deploy ARK RP Bot
+name: Deploy Supply Crate
 
 on:
   push:
@@ -36,7 +36,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx wrangler deploy
 
-      - name: Register /ark slash command
+      - name: Register Supply Crate slash commands
         env:
           DISCORD_APPLICATION_ID: ${{ secrets.DISCORD_APPLICATION_ID }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
