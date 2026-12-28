@@ -1,6 +1,11 @@
 import type { BundleItemRow, BundleRow, CategoryRow, ItemRow } from '../db/catalog';
 import type { ShopRow } from '../db/shops';
-import { formatResourceMap, parseResourceJson } from '../services/resources';
+import {
+  addResourceMaps,
+  formatResourceMap,
+  parseResourceJson,
+  type ResourceMap,
+} from '../services/resources';
 
 export const ComponentType = {
   ACTION_ROW: 1,
@@ -62,15 +67,18 @@ export function buildCategoryEmbed(
 ) {
   const lines: string[] = [];
 
+  const fmtInline = (map: ResourceMap) => {
+    const formatted = formatResourceMap(map);
+    return formatted === 'None' ? 'None' : formatted.replace(/^• /gm, '').replace(/\n/g, ', ');
+  };
+
   for (const item of items) {
     if (item.status === 'discontinued') continue;
     const statusBadge = item.status === 'out_of_stock' ? ' *(Out of Stock)*' : '';
-    const mats = formatResourceMap(parseResourceJson(item.mats_prim_json));
-    const fees = formatResourceMap(parseResourceJson(item.fees_prim_json));
+    const mats = fmtInline(parseResourceJson(item.mats_prim_json));
+    const fees = fmtInline(parseResourceJson(item.fees_prim_json));
     lines.push(
-      `**${item.name}**${statusBadge}` +
-        `\nMaterials: ${mats === 'None' ? 'None' : mats.replace(/\n/g, ', ')}` +
-        `\nFees: ${fees === 'None' ? 'None' : fees.replace(/\n/g, ', ')}`,
+      `**${item.name}**${statusBadge}\nMaterials: ${mats}\nFees: ${fees}`,
     );
   }
 
@@ -86,7 +94,38 @@ export function buildCategoryEmbed(
     const contents = linked
       .map((bi) => `${bi.qty}× ${allItemsById.get(bi.item_id)?.name ?? 'Unknown'}`)
       .join(', ');
-    lines.push(`**📦 ${bundle.name}**${badge}\nIncludes: ${contents || 'None'}`);
+
+    const bundleMats: ResourceMap = {};
+    const summedFees: ResourceMap = {};
+    for (const bi of linked) {
+      const target = allItemsById.get(bi.item_id);
+      if (!target) continue;
+      addResourceMaps(bundleMats, parseResourceJson(target.mats_prim_json), bi.qty);
+      addResourceMaps(summedFees, parseResourceJson(target.fees_prim_json), bi.qty);
+    }
+
+    let finalFees: ResourceMap = summedFees;
+    let feeNote = '';
+    if (bundle.fee_rule === 'fixed') {
+      finalFees = parseResourceJson(bundle.fixed_fees_json);
+      feeNote = ' *(Fixed)*';
+    } else if (bundle.fee_rule === 'percent_off') {
+      const pct = Math.max(0, Math.min(100, bundle.percent_off ?? 0));
+      const factor = pct >= 100 ? 0 : 1 - pct / 100;
+      const discounted: ResourceMap = {};
+      for (const [k, v] of Object.entries(summedFees)) {
+        discounted[k] = factor === 0 ? 0 : Math.max(1, Math.ceil(v * factor));
+      }
+      finalFees = discounted;
+      feeNote = ` *(${pct}% off)*`;
+    }
+
+    lines.push(
+      `**📦 ${bundle.name}**${badge}` +
+        `\nIncludes: ${contents || 'None'}` +
+        `\nMaterials: ${fmtInline(bundleMats)}` +
+        `\nFees: ${fmtInline(finalFees)}${feeNote}`,
+    );
   }
 
   return {
