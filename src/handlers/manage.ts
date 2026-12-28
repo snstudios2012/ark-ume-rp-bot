@@ -436,19 +436,34 @@ export async function handleManageComponent(
         ],
       });
     } else if (rule === 'fixed') {
-      components.push({
-        type: ComponentType.ACTION_ROW,
-        components: [
-          {
-            type: ComponentType.TEXT_INPUT,
-            custom_id: 'fixed_fees',
-            label: 'Fixed Fees',
-            style: 2,
-            required: true,
-            placeholder: 'Name and quantity per line',
-          },
-        ],
-      });
+      components.push(
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.TEXT_INPUT,
+              custom_id: 'fixed_fee_name',
+              label: 'Fee Name',
+              style: 1,
+              required: true,
+              placeholder: 'Enter fee name',
+            },
+          ],
+        },
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.TEXT_INPUT,
+              custom_id: 'fixed_fee_amount',
+              label: 'Amount',
+              style: 1,
+              required: true,
+              placeholder: 'Enter whole number amount',
+            },
+          ],
+        },
+      );
     }
     return jsonResponse({
       type: InteractionResponseType.MODAL,
@@ -818,7 +833,15 @@ export async function handleManageModal(
 
     const pctVal = parseFloat(getModalValue(interaction, 'percent_off'));
     const percentOff = Number.isFinite(pctVal) ? Math.max(0, Math.min(100, pctVal)) : null;
-    const fixedFees = parseResourceList(getModalValue(interaction, 'fixed_fees'));
+    let fixedFees: Record<string, number> = {};
+    if (feeRule === 'fixed') {
+      const feeName = getModalValue(interaction, 'fixed_fee_name').trim();
+      const feeAmt = parseInt(getModalValue(interaction, 'fixed_fee_amount').trim(), 10);
+      if (!feeName || !Number.isFinite(feeAmt) || feeAmt <= 0) {
+        return ephemeralReply('Please enter a valid **Fee Name** and positive whole number **Amount**.');
+      }
+      fixedFees = { [feeName]: feeAmt };
+    }
 
     await createBundleWithItems(
       env.DB,
