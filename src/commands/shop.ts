@@ -2,6 +2,7 @@ import type { Env } from '../config';
 import {
   createShop,
   getShopByPrefix,
+  listShopsByGuild,
   updateShopConfig,
 } from '../db/shops';
 import { createGuildChannel } from '../discord/api';
@@ -163,7 +164,39 @@ export async function handleShopCommand(
   if (sub.name === 'config') {
     const prefix = String(getOption(opts, 'prefix') ?? '').trim().toUpperCase();
     if (!prefix) {
-      return openCreateShopPanel();
+      const shops = await listShopsByGuild(env.DB, guildId);
+      if (shops.length === 0) {
+        return ephemeralReply('No shops exist in this server yet. Run `/shop create` first.');
+      }
+      if (shops.length === 1) {
+        return openConfigShopPanel(shops[0]);
+      }
+      return new Response(
+        JSON.stringify({
+          type: 4,
+          data: {
+            content: 'Select a shop to configure:',
+            flags: 1 << 6,
+            components: [
+              {
+                type: 1,
+                components: [
+                  {
+                    type: 3,
+                    custom_id: 'sc:sp:pick_config',
+                    placeholder: 'Choose shop...',
+                    options: shops.slice(0, 25).map((s) => ({
+                      label: `${s.name} (${s.order_prefix})`.slice(0, 100),
+                      value: s.id,
+                    })),
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
     }
     const shop = await getShopByPrefix(env.DB, guildId, prefix);
     if (!shop) {

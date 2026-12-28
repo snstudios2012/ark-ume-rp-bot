@@ -565,10 +565,20 @@ export async function handleItemPanelComponent(
     });
     // Keep Save button row hidden in picker, put meta in a tiny Save button row
     const saveRow = panel.components[panel.components.length - 1];
+    const embedNote =
+      images.length === 0
+        ? `No images found in <#${assetsChannelId}> yet (check that the bot has **Read Message History** and upload an image there, or tap **Paste URL**).`
+        : `Pick an image from <#${assetsChannelId}> below, or tap **Paste URL**.`;
     return jsonResponse({
       type: InteractionResponseType.UPDATE_MESSAGE,
       data: {
         ...panel,
+        embeds: [
+          {
+            ...panel.embeds[0],
+            description: embedNote,
+          },
+        ],
         components: [...pickerRows, saveRow],
       },
     });

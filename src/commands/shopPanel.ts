@@ -278,6 +278,20 @@ export async function handleShopPanelComponent(
     });
   }
 
+  if (action === 'pick_config') {
+    const pickedShopId = interaction.data?.values?.[0];
+    if (!pickedShopId) return ephemeralReply('No shop selected.');
+    const shop = await env.DB
+      .prepare('SELECT * FROM shops WHERE guild_id = ? AND id = ?')
+      .bind(guildId, pickedShopId)
+      .first<ShopRow>();
+    if (!shop) return ephemeralReply('Shop not found.');
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: buildShopPanelData(draftFromShop(shop)),
+    });
+  }
+
   const draft = readDraftFromInteraction(interaction);
   if (!draft) {
     return ephemeralReply('This panel expired. Please run `/shop create` or `/shop config` again.');

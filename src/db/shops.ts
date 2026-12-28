@@ -134,6 +134,17 @@ export async function getShopByPrefix(
     .first<ShopRow>();
 }
 
+export async function listShopsByGuild(
+  db: D1Database,
+  guildId: string,
+): Promise<ShopRow[]> {
+  const res = await db
+    .prepare('SELECT * FROM shops WHERE guild_id = ? AND is_active = 1 ORDER BY name ASC')
+    .bind(guildId)
+    .all<ShopRow>();
+  return res.results;
+}
+
 export async function updateShopConfig(
   db: D1Database,
   guildId: string,
