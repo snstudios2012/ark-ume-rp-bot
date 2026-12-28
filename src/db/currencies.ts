@@ -44,3 +44,19 @@ export async function removeGuildCurrency(
     .bind(guildId, name)
     .run();
 }
+
+export async function renameGuildCurrency(
+  db: D1Database,
+  guildId: string,
+  oldName: string,
+  newName: string,
+): Promise<void> {
+  const trimmed = newName.trim();
+  if (!trimmed || trimmed === oldName) return;
+  await db
+    .prepare(
+      'UPDATE guild_currencies SET name = ? WHERE guild_id = ? AND name = ?',
+    )
+    .bind(trimmed, guildId, oldName)
+    .run();
+}

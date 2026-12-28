@@ -1,5 +1,9 @@
 import type { Env } from './config';
-import { handleSetupCommand, handleSetupComponent, handleSetupModal } from './commands/setup';
+import {
+  handleCurrencyCommand,
+  handleCurrencyComponent,
+  handleCurrencyModal,
+} from './commands/currency';
 import { handleShopCommand } from './commands/shop';
 import {
   handleShopPanelComponent,
@@ -36,8 +40,8 @@ async function handleInteraction(
 
   if (interaction.type === InteractionType.APPLICATION_COMMAND) {
     const commandName = interaction.data?.name;
-    if (commandName === 'setup') {
-      return handleSetupCommand(interaction, env, ctx);
+    if (commandName === 'currency') {
+      return handleCurrencyCommand(interaction, env);
     }
     if (commandName === 'shop') {
       return handleShopCommand(interaction, env, ctx);
@@ -47,8 +51,8 @@ async function handleInteraction(
 
   if (interaction.type === InteractionType.MESSAGE_COMPONENT) {
     const customId = interaction.data?.custom_id ?? '';
-    if (customId.startsWith('sc:setup:')) {
-      return handleSetupComponent(interaction, env, ctx);
+    if (customId.startsWith('sc:cur:')) {
+      return handleCurrencyComponent(interaction, env);
     }
     if (customId.startsWith('sc:sp:')) {
       return handleShopPanelComponent(interaction, env, ctx);
@@ -81,8 +85,8 @@ async function handleInteraction(
 
   if (interaction.type === InteractionType.MODAL_SUBMIT) {
     const customId = interaction.data?.custom_id ?? '';
-    if (customId.startsWith('sc:setup_modal:')) {
-      return handleSetupModal(interaction, env);
+    if (customId.startsWith('sc:cur_modal:')) {
+      return handleCurrencyModal(interaction, env);
     }
     if (customId.startsWith('sc:sp_modal:')) {
       return handleShopPanelModal(interaction, env);

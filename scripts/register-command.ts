@@ -22,20 +22,11 @@ const ADMIN_DEFAULT_MEMBER_PERMISSIONS = String(1 << 5); // MANAGE_GUILD
 
 const commands = [
   {
-    name: 'setup',
-    description: 'Configure Supply Crate server settings (private #bot-assets channel).',
+    name: 'currency',
+    description: 'Add, edit, or delete server currencies for Supply Crate shops.',
     contexts: [0],
     integration_types: [0],
     default_member_permissions: ADMIN_DEFAULT_MEMBER_PERMISSIONS,
-    options: [
-      {
-        name: 'assets_channel',
-        description: 'Optional: pick here directly, or leave blank to open the setup panel.',
-        type: OPTION_TYPE.CHANNEL,
-        required: false,
-        channel_types: [CHANNEL_TEXT],
-      },
-    ],
   },
   {
     name: 'shop',
