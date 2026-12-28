@@ -11,6 +11,10 @@ import {
   type DiscordInteraction,
   ephemeralReply,
 } from '../discord/types';
+import {
+  normalizeExternalImageUrl,
+  resolveAssetFromMessageLink,
+} from '../services/assets';
 import { postOrSyncCatalog } from '../services/catalogSync';
 import type { StackMode } from '../services/pricing';
 
@@ -103,6 +107,13 @@ export async function handleShopCommand(
     const defaultStackMode: StackMode =
       defaultStackModeRaw === 'multiplicative' ? 'multiplicative' : 'highest_only';
 
+    const rawBanner = String(getOption(opts, 'banner_url') ?? '').trim();
+    let bannerUrl: string | null = null;
+    if (rawBanner && rawBanner.toLowerCase() !== 'none') {
+      const resolved = await resolveAssetFromMessageLink(env.DISCORD_TOKEN, rawBanner).catch(() => null);
+      bannerUrl = resolved?.imageUrl ?? normalizeExternalImageUrl(rawBanner);
+    }
+
     const shop = await createShop(env.DB, {
       id: crypto.randomUUID(),
       guildId,
@@ -114,6 +125,7 @@ export async function handleShopCommand(
       ordersCategoryId,
       logsChannelId,
       defaultStackMode,
+      bannerUrl,
       maxOpenTicketsPerBuyer: typeof getOption(opts, 'max_open_tickets') === 'number'
         ? (getOption(opts, 'max_open_tickets') as number)
         : undefined,
@@ -178,6 +190,16 @@ export async function handleShopCommand(
     if (typeof overrideWait === 'number') patch.overrideWaitHours = overrideWait;
     const draftReminder = getOption(opts, 'draft_reminder_hours');
     if (typeof draftReminder === 'number') patch.draftReminderHours = draftReminder;
+    const rawBanner = getOption(opts, 'banner_url');
+    if (typeof rawBanner === 'string') {
+      const trimmed = rawBanner.trim();
+      if (!trimmed || trimmed.toLowerCase() === 'none') {
+        patch.bannerUrl = null;
+      } else {
+        const resolved = await resolveAssetFromMessageLink(env.DISCORD_TOKEN, trimmed).catch(() => null);
+        patch.bannerUrl = resolved?.imageUrl ?? normalizeExternalImageUrl(trimmed);
+      }
+    }
 
     await updateShopConfig(env.DB, guildId, shop.id, patch);
     return ephemeralReply(`Updated configuration for **${shop.name}** (\`${shop.order_prefix}\`).`);

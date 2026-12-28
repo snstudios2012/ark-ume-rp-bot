@@ -133,6 +133,12 @@ const commands = [
             required: false,
             min_value: 1,
           },
+          {
+            name: 'banner_url',
+            description: 'Optional shop banner (HTTPS image URL or #bot-assets message link).',
+            type: OPTION_TYPE.STRING,
+            required: false,
+          },
         ],
       },
       {
@@ -217,6 +223,12 @@ const commands = [
             type: OPTION_TYPE.INTEGER,
             required: false,
             min_value: 1,
+          },
+          {
+            name: 'banner_url',
+            description: 'Optional shop banner (HTTPS URL, #bot-assets link, or "none" to clear).',
+            type: OPTION_TYPE.STRING,
+            required: false,
           },
         ],
       },

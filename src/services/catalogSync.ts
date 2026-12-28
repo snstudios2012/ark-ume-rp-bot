@@ -36,15 +36,24 @@ export async function postOrSyncCatalog(
   );
   const allItemsById = new Map(items.map((i) => [i.id, i]));
 
-  const embeds = categories.map((cat) =>
-    buildCategoryEmbed(
-      cat,
-      items.filter((i) => i.category_id === cat.id),
-      bundles.filter((b) => b.category_id === cat.id),
-      bundleItems,
-      allItemsById,
-    ),
-  );
+  const embeds: Array<Record<string, unknown>> = [];
+  if (shop.banner_url) {
+    embeds.push({
+      title: shop.name,
+      image: { url: shop.banner_url },
+    });
+  }
+  for (const cat of categories) {
+    embeds.push(
+      buildCategoryEmbed(
+        cat,
+        items.filter((i) => i.category_id === cat.id),
+        bundles.filter((b) => b.category_id === cat.id),
+        bundleItems,
+        allItemsById,
+      ),
+    );
+  }
 
   // Discord allows up to 10 embeds per message; keep persistent Order + Manage at bottom.
   await discordFetch(token, `/channels/${shop.catalog_channel_id}/messages`, {

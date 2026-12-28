@@ -20,6 +20,7 @@ export interface ShopRow {
   max_qty_per_line: number;
   override_wait_hours: number;
   draft_reminder_hours: number;
+  banner_url: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -40,6 +41,7 @@ export interface CreateShopInput {
   maxQtyPerLine?: number;
   overrideWaitHours?: number;
   draftReminderHours?: number;
+  bannerUrl?: string | null;
 }
 
 export async function createShop(db: D1Database, input: CreateShopInput): Promise<ShopRow> {
@@ -64,6 +66,7 @@ export async function createShop(db: D1Database, input: CreateShopInput): Promis
     max_qty_per_line: input.maxQtyPerLine ?? SHOP_DEFAULTS.maxQtyPerLine,
     override_wait_hours: input.overrideWaitHours ?? SHOP_DEFAULTS.overrideWaitHours,
     draft_reminder_hours: input.draftReminderHours ?? SHOP_DEFAULTS.draftReminderHours,
+    banner_url: input.bannerUrl ?? null,
     created_at: now,
     updated_at: now,
   };
@@ -74,8 +77,8 @@ export async function createShop(db: D1Database, input: CreateShopInput): Promis
         id, guild_id, name, order_prefix, owner_type, owner_id,
         payment_type, delivery_type, catalog_channel_id, orders_category_id, logs_channel_id,
         is_active, default_stack_mode, max_open_tickets_per_buyer, max_lines_per_ticket,
-        max_qty_per_line, override_wait_hours, draft_reminder_hours, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        max_qty_per_line, override_wait_hours, draft_reminder_hours, banner_url, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       row.id,
@@ -96,6 +99,7 @@ export async function createShop(db: D1Database, input: CreateShopInput): Promis
       row.max_qty_per_line,
       row.override_wait_hours,
       row.draft_reminder_hours,
+      row.banner_url,
       row.created_at,
       row.updated_at,
     )
@@ -142,10 +146,16 @@ export async function updateShopConfig(
     maxQtyPerLine: number;
     overrideWaitHours: number;
     draftReminderHours: number;
+    bannerUrl: string | null;
   }>,
 ): Promise<void> {
   const sets: string[] = ['updated_at = ?'];
   const params: unknown[] = [nowEpoch()];
+
+  if (patch.bannerUrl !== undefined) {
+    sets.push('banner_url = ?');
+    params.push(patch.bannerUrl);
+  }
 
   if (patch.ownerType !== undefined && patch.ownerId !== undefined) {
     sets.push('owner_type = ?', 'owner_id = ?');

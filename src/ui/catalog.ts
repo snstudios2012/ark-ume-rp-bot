@@ -43,6 +43,7 @@ export function buildEmptyCatalogPayload(shop: ShopRow) {
         description:
           'This shop catalog is currently empty.\n' +
           'Shop Owners can tap **Manage** below to add categories, items, bundles, or events.',
+        ...(shop.banner_url ? { image: { url: shop.banner_url } } : {}),
         footer: {
           text: `Prefix: ${shop.order_prefix} • Stacking tie-breaker: ${shop.default_stack_mode}`,
         },
