@@ -16,6 +16,8 @@ See [SUPPLY_CRATE_PROGRESS.md](SUPPLY_CRATE_PROGRESS.md) for current build statu
 3. `Add Item` modal keeps **Materials** and **Fees** in separate fields (line-by-line `qty x Resource` format for exact bulk summation across clubbed orders).
 4. Bundle `fixed` / `percent_off` rules affect **fees only**; crafting mats always sum dynamically from linked items.
 5. `/shop create` supports **both** picking existing channels/category OR auto-creating missing `#catalog`, Orders category, and `#shop-logs`.
+6. **Generalized wording:** Keep all prompts, labels, and templates generic (no game-specific or single-shop-type terms) so any server can customize Supply Crate for its own shop.
+7. **Dynamic quality:** Items simply have an optional **quality** (yes/no); if enabled, the owner fills in the quality label directly. *(Future addition: Shop Owner-defined reusable quality presets.)*
 
 ## Milestones
 1. **Milestone 1:** Worker skeleton, Ed25519 verification, D1 schema & migrations, `/setup`, command registration script, `#bot-assets` upload probe / `link_fallback`.
