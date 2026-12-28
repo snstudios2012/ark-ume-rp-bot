@@ -219,6 +219,12 @@ export function buildItemPanelData(draft: ItemDraft) {
           {
             type: ComponentType.BUTTON,
             style: ButtonStyle.SECONDARY,
+            label: 'Edit Mat / Fee',
+            custom_id: 'sc:ip:edit_entry',
+          },
+          {
+            type: ComponentType.BUTTON,
+            style: ButtonStyle.SECONDARY,
             label: 'Remove Mat / Fee',
             custom_id: 'sc:ip:remove',
           },
@@ -462,6 +468,86 @@ export async function handleItemPanelComponent(
     return jsonResponse({
       type: InteractionResponseType.UPDATE_MESSAGE,
       data: buildItemPanelData(draft),
+    });
+  }
+
+  if (action === 'edit_entry') {
+    const options: Array<{ label: string; value: string }> = [];
+    for (const [k, v] of Object.entries(draft.mats)) {
+      options.push({ label: `Mat: ${v}× ${k}`.slice(0, 100), value: `mat:${k}`.slice(0, 100) });
+    }
+    for (const [k, v] of Object.entries(draft.fees)) {
+      options.push({ label: `Fee: ${v}× ${k}`.slice(0, 100), value: `fee:${k}`.slice(0, 100) });
+    }
+    if (options.length === 0) {
+      return ephemeralReply('No materials or fees to edit.');
+    }
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: {
+        ...buildItemPanelData(draft),
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: 3,
+                custom_id: 'sc:ip:edit_entry_pick',
+                placeholder: 'Select material or fee to edit...',
+                options: options.slice(0, 25),
+              },
+            ],
+          },
+          ...buildItemPanelData(draft).components.slice(1),
+        ],
+      },
+    });
+  }
+
+  if (action === 'edit_entry_pick') {
+    const picked = interaction.data?.values?.[0] ?? '';
+    const isMat = picked.startsWith('mat:');
+    const oldName = picked.slice(4);
+    const oldQty = isMat ? draft.mats[oldName] : draft.fees[oldName];
+    if (!oldName || !oldQty) {
+      return ephemeralReply('Could not find that entry.');
+    }
+    return jsonResponse({
+      type: InteractionResponseType.MODAL,
+      data: {
+        custom_id: `sc:ip_modal:edit_entry:${isMat ? 'mat' : 'fee'}:${oldName}`.slice(0, 100),
+        title: isMat ? 'Edit Material' : 'Edit Fee',
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: ComponentType.TEXT_INPUT,
+                custom_id: 'entry_name',
+                label: isMat ? 'Material Name' : 'Fee Name',
+                style: 1,
+                required: true,
+                value: oldName,
+                max_length: 60,
+              },
+            ],
+          },
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: ComponentType.TEXT_INPUT,
+                custom_id: 'entry_qty',
+                label: 'Quantity',
+                style: 1,
+                required: true,
+                value: String(oldQty),
+                max_length: 12,
+              },
+            ],
+          },
+        ],
+      },
     });
   }
 
@@ -727,6 +813,20 @@ export async function handleItemPanelModal(
     }
     const target = action === 'add_mat' ? draft.mats : draft.fees;
     target[entryName] = (target[entryName] ?? 0) + qty;
+  } else if (action.startsWith('edit_entry:')) {
+    const parts = action.split(':');
+    const kind = parts[1];
+    const oldName = parts.slice(2).join(':');
+    const entryName = getModalValue(interaction, 'entry_name').trim();
+    const qty = parseInt(getModalValue(interaction, 'entry_qty').trim(), 10);
+    if (!entryName || !Number.isFinite(qty) || qty <= 0) {
+      return ephemeralReply('Please enter a valid name and positive whole number quantity.');
+    }
+    const target = kind === 'mat' ? draft.mats : draft.fees;
+    if (oldName && oldName !== entryName) {
+      delete target[oldName];
+    }
+    target[entryName] = qty;
   }
 
   return jsonResponse({
