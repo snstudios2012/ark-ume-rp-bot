@@ -190,3 +190,110 @@ export function slugifyKey(name: string): string {
     .slice(0, 40);
   return base || `item_${Math.random().toString(36).slice(2, 8)}`;
 }
+
+export async function getItemById(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+  itemId: string,
+): Promise<ItemRow | null> {
+  return db
+    .prepare('SELECT * FROM items WHERE guild_id = ? AND shop_id = ? AND id = ?')
+    .bind(guildId, shopId, itemId)
+    .first<ItemRow>();
+}
+
+export async function updateItem(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+  itemId: string,
+  patch: {
+    name: string;
+    quality_mode: QualityMode;
+    status: CatalogStatus;
+    mats_prim_json: string;
+    fees_prim_json: string;
+  },
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE items
+       SET name = ?, quality_mode = ?, status = ?, mats_prim_json = ?, fees_prim_json = ?, updated_at = ?
+       WHERE guild_id = ? AND shop_id = ? AND id = ?`,
+    )
+    .bind(
+      patch.name,
+      patch.quality_mode,
+      patch.status,
+      patch.mats_prim_json,
+      patch.fees_prim_json,
+      nowEpoch(),
+      guildId,
+      shopId,
+      itemId,
+    )
+    .run();
+}
+
+export async function setItemImage(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+  itemId: string,
+  imageUrl: string,
+  assetChannelId: string | null,
+  assetMessageId: string | null,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE items
+       SET image_url = ?, asset_channel_id = ?, asset_message_id = ?, updated_at = ?
+       WHERE guild_id = ? AND shop_id = ? AND id = ?`,
+    )
+    .bind(imageUrl, assetChannelId, assetMessageId, nowEpoch(), guildId, shopId, itemId)
+    .run();
+}
+
+export async function createBundleWithItems(
+  db: D1Database,
+  bundle: Omit<BundleRow, 'created_at' | 'updated_at'>,
+  items: Array<{ itemId: string; qty: number }>,
+): Promise<void> {
+  const now = nowEpoch();
+  const stmts = [
+    db
+      .prepare(
+        `INSERT INTO bundles (
+          id, guild_id, shop_id, category_id, bundle_key, name, quality_mode, status,
+          fee_rule, fixed_fees_json, percent_off, image_url, asset_channel_id, asset_message_id,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        bundle.id,
+        bundle.guild_id,
+        bundle.shop_id,
+        bundle.category_id,
+        bundle.bundle_key,
+        bundle.name,
+        bundle.quality_mode,
+        bundle.status,
+        bundle.fee_rule,
+        bundle.fixed_fees_json,
+        bundle.percent_off,
+        bundle.image_url,
+        bundle.asset_channel_id,
+        bundle.asset_message_id,
+        now,
+        now,
+      ),
+    ...items.map((it) =>
+      db
+        .prepare('INSERT INTO bundle_items (bundle_id, item_id, qty) VALUES (?, ?, ?)')
+        .bind(bundle.id, it.itemId, it.qty),
+    ),
+  ];
+  await db.batch(stmts);
+}
+

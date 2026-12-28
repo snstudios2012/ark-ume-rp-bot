@@ -1,36 +1,141 @@
 import type { Env } from '../config';
 import {
   type CatalogStatus,
+  createBundleWithItems,
   createCategory,
   createItem,
+  type FeeRule,
+  getItemById,
   listCategories,
+  listItemsByShop,
   type QualityMode,
+  setItemImage,
   slugifyKey,
+  updateItem,
 } from '../db/catalog';
+import { createEvent, listShopEvents, toggleEventActive } from '../db/events';
 import { getShopById } from '../db/shops';
-import { canManageShop } from '../discord/permissions';
+import { canManageShop, getActorId } from '../discord/permissions';
 import {
   type DiscordInteraction,
   ephemeralReply,
   InteractionResponseType,
   jsonResponse,
 } from '../discord/types';
+import {
+  normalizeExternalImageUrl,
+  resolveAssetFromMessageLink,
+} from '../services/assets';
 import { postOrSyncCatalog } from '../services/catalogSync';
-import { parseResourceList } from '../services/resources';
-import { buildManageMenuPayload, ComponentType } from '../ui/catalog';
+import type { DiscountTarget, StackMode } from '../services/pricing';
+import { parseResourceJson, parseResourceList } from '../services/resources';
+import { ButtonStyle, buildManageMenuPayload, ComponentType } from '../ui/catalog';
 
 function getModalValue(interaction: DiscordInteraction, customId: string): string {
   for (const row of interaction.data?.components ?? []) {
-    if (row.component?.custom_id === customId) {
-      return row.component.value ?? '';
-    }
+    if (row.component?.custom_id === customId) return row.component.value ?? '';
     for (const c of row.components ?? []) {
-      if (c.custom_id === customId) {
-        return c.value ?? '';
-      }
+      if (c.custom_id === customId) return c.value ?? '';
     }
   }
   return '';
+}
+
+function resourceMapToText(json: string | null | undefined): string {
+  const entries = Object.entries(parseResourceJson(json));
+  return entries.map(([k, v]) => `${v}x ${k}`).join('\n');
+}
+
+function buildItemModal(
+  customId: string,
+  title: string,
+  defaults?: {
+    name?: string;
+    qualityMode?: QualityMode;
+    status?: CatalogStatus;
+    mats?: string;
+    fees?: string;
+  },
+) {
+  return jsonResponse({
+    type: InteractionResponseType.MODAL,
+    data: {
+      custom_id: customId,
+      title: title.slice(0, 45),
+      components: [
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.TEXT_INPUT,
+              custom_id: 'name',
+              label: 'Item Name',
+              style: 1,
+              required: true,
+              value: defaults?.name ?? '',
+              max_length: 80,
+            },
+          ],
+        },
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.TEXT_INPUT,
+              custom_id: 'quality_mode',
+              label: 'Quality Mode (single or dual)',
+              style: 1,
+              required: false,
+              value: defaults?.qualityMode ?? 'single',
+              max_length: 10,
+            },
+          ],
+        },
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.TEXT_INPUT,
+              custom_id: 'status',
+              label: 'Status (available/out_of_stock/discontinued)',
+              style: 1,
+              required: false,
+              value: defaults?.status ?? 'available',
+              max_length: 20,
+            },
+          ],
+        },
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.TEXT_INPUT,
+              custom_id: 'mats',
+              label: 'Materials (one per line: 10x Resource)',
+              style: 2,
+              required: false,
+              value: defaults?.mats ?? '',
+              placeholder: '10x Metal Ingot\n5x Cementing Paste',
+            },
+          ],
+        },
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.TEXT_INPUT,
+              custom_id: 'fees',
+              label: 'Fees (one per line: 5x Resource)',
+              style: 2,
+              required: false,
+              value: defaults?.fees ?? '',
+              placeholder: '5x Element\n25x Ingots',
+            },
+          ],
+        },
+      ],
+    },
+  });
 }
 
 export async function handleManageComponent(
@@ -40,37 +145,28 @@ export async function handleManageComponent(
 ): Promise<Response> {
   const guildId = interaction.guild_id;
   const customId = interaction.data?.custom_id ?? '';
-  if (!guildId) {
-    return ephemeralReply('This action can only be used inside a server.');
-  }
+  if (!guildId) return ephemeralReply('This action can only be used inside a server.');
 
-  // sc:manage:<shopId>
   if (customId.startsWith('sc:manage:')) {
     const shopId = customId.slice('sc:manage:'.length);
     const shop = await getShopById(env.DB, guildId, shopId);
     if (!shop) return ephemeralReply('Shop not found in this server.');
-    if (!canManageShop(interaction, shop)) {
-      return ephemeralReply('Shop Owner only.');
-    }
+    if (!canManageShop(interaction, shop)) return ephemeralReply('Shop Owner only.');
     return jsonResponse({
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
       data: buildManageMenuPayload(shop),
     });
   }
 
-  // sc:mgr:<action>:<shopId>
   const parts = customId.split(':');
   const action = parts[2];
   const shopId = parts[3];
-  if (!action || !shopId) {
-    return ephemeralReply('Invalid Manage action.');
-  }
+  const extraId = parts[4];
+  if (!action || !shopId) return ephemeralReply('Invalid Manage action.');
 
   const shop = await getShopById(env.DB, guildId, shopId);
   if (!shop) return ephemeralReply('Shop not found in this server.');
-  if (!canManageShop(interaction, shop)) {
-    return ephemeralReply('Shop Owner only.');
-  }
+  if (!canManageShop(interaction, shop)) return ephemeralReply('Shop Owner only.');
 
   if (action === 'add_cat') {
     return jsonResponse({
@@ -102,12 +198,184 @@ export async function handleManageComponent(
     if (categories.length === 0) {
       return ephemeralReply('Please add at least one category first using **Add Category**.');
     }
-    const firstCat = categories[0];
+    if (categories.length > 1 && !extraId) {
+      return jsonResponse({
+        type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+        data: {
+          content: 'Select a category for the new item:',
+          flags: 1 << 6,
+          components: [
+            {
+              type: ComponentType.ACTION_ROW,
+              components: [
+                {
+                  type: 3,
+                  custom_id: `sc:mgr:add_item_cat:${shop.id}`,
+                  placeholder: 'Choose category...',
+                  options: categories.slice(0, 25).map((c) => ({
+                    label: c.name.slice(0, 100),
+                    value: c.id,
+                  })),
+                },
+              ],
+            },
+          ],
+        },
+      });
+    }
+    const targetCat = categories.find((c) => c.id === extraId) ?? categories[0];
+    return buildItemModal(
+      `sc:modal:add_item:${shop.id}:${targetCat.id}`,
+      `Add Item (${targetCat.name})`,
+    );
+  }
+
+  if (action === 'add_item_cat') {
+    const catId = interaction.data?.values?.[0];
+    if (!catId) return ephemeralReply('No category selected.');
+    return buildItemModal(`sc:modal:add_item:${shop.id}:${catId}`, 'Add Item');
+  }
+
+  if (action === 'edit_item') {
+    const items = await listItemsByShop(env.DB, guildId, shop.id, true);
+    if (items.length === 0) return ephemeralReply('No items found to edit.');
+    return jsonResponse({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        content: 'Select an item to edit:',
+        flags: 1 << 6,
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: 3,
+                custom_id: `sc:mgr:edit_item_pick:${shop.id}`,
+                placeholder: 'Choose item...',
+                options: items.slice(0, 25).map((i) => ({
+                  label: i.name.slice(0, 100),
+                  value: i.id,
+                  description: i.status,
+                })),
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'edit_item_pick') {
+    const itemId = interaction.data?.values?.[0];
+    if (!itemId) return ephemeralReply('No item selected.');
+    const item = await getItemById(env.DB, guildId, shop.id, itemId);
+    if (!item) return ephemeralReply('Item not found.');
+    return buildItemModal(`sc:modal:edit_item:${shop.id}:${item.id}`, `Edit ${item.name}`, {
+      name: item.name,
+      qualityMode: item.quality_mode,
+      status: item.status,
+      mats: resourceMapToText(item.mats_prim_json),
+      fees: resourceMapToText(item.fees_prim_json),
+    });
+  }
+
+  if (action === 'clone_item') {
+    const items = await listItemsByShop(env.DB, guildId, shop.id, true);
+    if (items.length === 0) return ephemeralReply('No items found to clone.');
+    return jsonResponse({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        content: 'Select an item to clone:',
+        flags: 1 << 6,
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: 3,
+                custom_id: `sc:mgr:clone_item_pick:${shop.id}`,
+                placeholder: 'Choose item...',
+                options: items.slice(0, 25).map((i) => ({
+                  label: i.name.slice(0, 100),
+                  value: i.id,
+                })),
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'clone_item_pick') {
+    const itemId = interaction.data?.values?.[0];
+    if (!itemId) return ephemeralReply('No item selected.');
+    const src = await getItemById(env.DB, guildId, shop.id, itemId);
+    if (!src) return ephemeralReply('Item not found.');
+    const cloneName = `${src.name} (Copy)`;
+    await createItem(env.DB, {
+      id: crypto.randomUUID(),
+      guild_id: guildId,
+      shop_id: shop.id,
+      category_id: src.category_id,
+      item_key: `${slugifyKey(cloneName)}_${Math.random().toString(36).slice(2, 6)}`,
+      name: cloneName,
+      quality_mode: src.quality_mode,
+      status: src.status,
+      mats_prim_json: src.mats_prim_json,
+      fees_prim_json: src.fees_prim_json,
+      mats_hq_json: src.mats_hq_json,
+      fees_hq_json: src.fees_hq_json,
+      image_url: src.image_url,
+      asset_channel_id: src.asset_channel_id,
+      asset_message_id: src.asset_message_id,
+      stock_qty: src.stock_qty,
+    });
+    ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
+    return ephemeralReply(`Cloned **${src.name}** as **${cloneName}** and synced <#${shop.catalog_channel_id}>.`);
+  }
+
+  if (action === 'bundle') {
+    const items = await listItemsByShop(env.DB, guildId, shop.id, false);
+    if (items.length < 2) {
+      return ephemeralReply('Add at least 2 items first to create a bundle.');
+    }
+    return jsonResponse({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        content: 'Select 2 or more items to include in the bundle (qty 1 each):',
+        flags: 1 << 6,
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: 3,
+                custom_id: `sc:mgr:bundle_pick:${shop.id}`,
+                placeholder: 'Select items...',
+                min_values: 2,
+                max_values: Math.min(items.length, 10),
+                options: items.slice(0, 25).map((i) => ({
+                  label: i.name.slice(0, 100),
+                  value: i.id,
+                })),
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'bundle_pick') {
+    const selectedIds = interaction.data?.values ?? [];
+    if (selectedIds.length < 2) return ephemeralReply('Select at least 2 items.');
+    const encoded = selectedIds.join(',');
     return jsonResponse({
       type: InteractionResponseType.MODAL,
       data: {
-        custom_id: `sc:modal:add_item:${shop.id}:${firstCat.id}`,
-        title: `Add Item (${firstCat.name})`.slice(0, 45),
+        custom_id: `sc:modal:bundle:${shop.id}:${encoded}`.slice(0, 100),
+        title: 'Create Bundle',
         components: [
           {
             type: ComponentType.ACTION_ROW,
@@ -115,10 +383,9 @@ export async function handleManageComponent(
               {
                 type: ComponentType.TEXT_INPUT,
                 custom_id: 'name',
-                label: 'Item Name',
+                label: 'Bundle Name',
                 style: 1,
                 required: true,
-                max_length: 80,
               },
             ],
           },
@@ -127,12 +394,11 @@ export async function handleManageComponent(
             components: [
               {
                 type: ComponentType.TEXT_INPUT,
-                custom_id: 'quality_mode',
-                label: 'Quality Mode (single or dual)',
+                custom_id: 'fee_rule',
+                label: 'Fee Rule (sum, fixed, or percent_off)',
                 style: 1,
                 required: false,
-                value: 'single',
-                max_length: 10,
+                value: 'sum',
               },
             ],
           },
@@ -141,12 +407,10 @@ export async function handleManageComponent(
             components: [
               {
                 type: ComponentType.TEXT_INPUT,
-                custom_id: 'status',
-                label: 'Status (available/out_of_stock/discontinued)',
+                custom_id: 'percent_off',
+                label: '% Off Fees (if percent_off)',
                 style: 1,
                 required: false,
-                value: 'available',
-                max_length: 20,
               },
             ],
           },
@@ -155,11 +419,87 @@ export async function handleManageComponent(
             components: [
               {
                 type: ComponentType.TEXT_INPUT,
-                custom_id: 'mats',
-                label: 'Materials (one per line: 10x Resource)',
+                custom_id: 'fixed_fees',
+                label: 'Fixed Fees (if fixed, 5x Resource)',
                 style: 2,
                 required: false,
-                placeholder: '10x Metal Ingot\n5x Cementing Paste',
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'events') {
+    const events = await listShopEvents(env.DB, guildId, shop.id);
+    const lines =
+      events.length === 0
+        ? '_No events yet._'
+        : events
+            .slice(0, 10)
+            .map(
+              (e) =>
+                `${e.is_active ? '🟢' : '⚪'} **${e.name}** — ${e.discount_percent}% off (${e.discount_target}, ${e.stack_mode})`,
+            )
+            .join('\n');
+
+    const rows: Array<{ type: number; components: unknown[] }> = [
+      {
+        type: ComponentType.ACTION_ROW,
+        components: [
+          {
+            type: ComponentType.BUTTON,
+            style: ButtonStyle.PRIMARY,
+            label: 'Create Event',
+            custom_id: `sc:mgr:event_new:${shop.id}`,
+          },
+        ],
+      },
+    ];
+    if (events.length > 0) {
+      rows.push({
+        type: ComponentType.ACTION_ROW,
+        components: [
+          {
+            type: 3,
+            custom_id: `sc:mgr:event_toggle:${shop.id}`,
+            placeholder: 'Toggle event active/inactive...',
+            options: events.slice(0, 25).map((e) => ({
+              label: `${e.is_active ? 'Disable' : 'Enable'}: ${e.name}`.slice(0, 100),
+              value: e.id,
+            })),
+          },
+        ],
+      });
+    }
+
+    return jsonResponse({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        content: `**Events — ${shop.name}**\n${lines}`,
+        flags: 1 << 6,
+        components: rows,
+      },
+    });
+  }
+
+  if (action === 'event_new') {
+    return jsonResponse({
+      type: InteractionResponseType.MODAL,
+      data: {
+        custom_id: `sc:modal:event_new:${shop.id}`,
+        title: 'Create Discount Event',
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: ComponentType.TEXT_INPUT,
+                custom_id: 'name',
+                label: 'Event Name',
+                style: 1,
+                required: true,
               },
             ],
           },
@@ -168,11 +508,97 @@ export async function handleManageComponent(
             components: [
               {
                 type: ComponentType.TEXT_INPUT,
-                custom_id: 'fees',
-                label: 'Fees (one per line: 5x Resource)',
-                style: 2,
+                custom_id: 'percent',
+                label: 'Discount Percent (1-100)',
+                style: 1,
+                required: true,
+              },
+            ],
+          },
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: ComponentType.TEXT_INPUT,
+                custom_id: 'target',
+                label: 'Target (fees_only, mats_only, both)',
+                style: 1,
                 required: false,
-                placeholder: '5x Element\n25x Ingots',
+                value: 'fees_only',
+              },
+            ],
+          },
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: ComponentType.TEXT_INPUT,
+                custom_id: 'stack_mode',
+                label: 'Stack Mode (highest_only or multiplicative)',
+                style: 1,
+                required: false,
+                value: shop.default_stack_mode,
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'event_toggle') {
+    const evId = interaction.data?.values?.[0];
+    if (!evId) return ephemeralReply('No event selected.');
+    const nowActive = await toggleEventActive(env.DB, guildId, shop.id, evId);
+    return ephemeralReply(`Event is now **${nowActive ? 'active' : 'inactive'}**.`);
+  }
+
+  if (action === 'set_img') {
+    const items = await listItemsByShop(env.DB, guildId, shop.id, true);
+    if (items.length === 0) return ephemeralReply('No items found.');
+    return jsonResponse({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        content: 'Select an item to attach an image URL or `#bot-assets` message link:',
+        flags: 1 << 6,
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: 3,
+                custom_id: `sc:mgr:set_img_pick:${shop.id}`,
+                placeholder: 'Choose item...',
+                options: items.slice(0, 25).map((i) => ({
+                  label: i.name.slice(0, 100),
+                  value: i.id,
+                })),
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'set_img_pick') {
+    const itemId = interaction.data?.values?.[0];
+    if (!itemId) return ephemeralReply('No item selected.');
+    return jsonResponse({
+      type: InteractionResponseType.MODAL,
+      data: {
+        custom_id: `sc:modal:set_img:${shop.id}:${itemId}`,
+        title: 'Set Item Image',
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: ComponentType.TEXT_INPUT,
+                custom_id: 'url',
+                label: 'HTTPS Image URL or #bot-assets Message Link',
+                style: 1,
+                required: true,
               },
             ],
           },
@@ -190,7 +616,7 @@ export async function handleManageComponent(
     return ephemeralReply(`Syncing **${shop.name}** catalog in <#${shop.catalog_channel_id}>.`);
   }
 
-  return ephemeralReply(`**${action}** flow will be expanded next.`);
+  return ephemeralReply(`Unknown Manage action: \`${action}\`.`);
 }
 
 export async function handleManageModal(
@@ -199,25 +625,19 @@ export async function handleManageModal(
   ctx: ExecutionContext,
 ): Promise<Response> {
   const guildId = interaction.guild_id;
+  const actorId = getActorId(interaction) ?? 'unknown';
   const customId = interaction.data?.custom_id ?? '';
-  if (!guildId) {
-    return ephemeralReply('This modal can only be used inside a server.');
-  }
+  if (!guildId) return ephemeralReply('This modal can only be used inside a server.');
 
   const parts = customId.split(':');
   const modalAction = parts[2];
   const shopId = parts[3];
-  const categoryId = parts[4];
-
-  if (!modalAction || !shopId) {
-    return ephemeralReply('Invalid modal submission.');
-  }
+  const targetId = parts[4];
+  if (!modalAction || !shopId) return ephemeralReply('Invalid modal submission.');
 
   const shop = await getShopById(env.DB, guildId, shopId);
   if (!shop) return ephemeralReply('Shop not found in this server.');
-  if (!canManageShop(interaction, shop)) {
-    return ephemeralReply('Shop Owner only.');
-  }
+  if (!canManageShop(interaction, shop)) return ephemeralReply('Shop Owner only.');
 
   if (modalAction === 'add_cat') {
     const name = getModalValue(interaction, 'name').trim();
@@ -227,19 +647,16 @@ export async function handleManageModal(
     return ephemeralReply(`Added category **${cat.name}** and synced <#${shop.catalog_channel_id}>.`);
   }
 
-  if (modalAction === 'add_item' && categoryId) {
+  if (modalAction === 'add_item' && targetId) {
     const name = getModalValue(interaction, 'name').trim();
     if (!name) return ephemeralReply('Item name cannot be empty.');
-
-    const qualityRaw = getModalValue(interaction, 'quality_mode').trim().toLowerCase();
-    const qualityMode: QualityMode = qualityRaw === 'dual' ? 'dual' : 'single';
-
+    const qualityMode: QualityMode =
+      getModalValue(interaction, 'quality_mode').trim().toLowerCase() === 'dual'
+        ? 'dual'
+        : 'single';
     const statusRaw = getModalValue(interaction, 'status').trim().toLowerCase();
     const status: CatalogStatus =
-      statusRaw === 'out_of_stock' || statusRaw === 'discontinued'
-        ? statusRaw
-        : 'available';
-
+      statusRaw === 'out_of_stock' || statusRaw === 'discontinued' ? statusRaw : 'available';
     const mats = parseResourceList(getModalValue(interaction, 'mats'));
     const fees = parseResourceList(getModalValue(interaction, 'fees'));
 
@@ -247,7 +664,7 @@ export async function handleManageModal(
       id: crypto.randomUUID(),
       guild_id: guildId,
       shop_id: shop.id,
-      category_id: categoryId,
+      category_id: targetId,
       item_key: `${slugifyKey(name)}_${Math.random().toString(36).slice(2, 6)}`,
       name,
       quality_mode: qualityMode,
@@ -261,9 +678,124 @@ export async function handleManageModal(
       asset_message_id: null,
       stock_qty: null,
     });
-
     ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
     return ephemeralReply(`Added item **${name}** and synced <#${shop.catalog_channel_id}>.`);
+  }
+
+  if (modalAction === 'edit_item' && targetId) {
+    const name = getModalValue(interaction, 'name').trim();
+    if (!name) return ephemeralReply('Item name cannot be empty.');
+    const qualityMode: QualityMode =
+      getModalValue(interaction, 'quality_mode').trim().toLowerCase() === 'dual'
+        ? 'dual'
+        : 'single';
+    const statusRaw = getModalValue(interaction, 'status').trim().toLowerCase();
+    const status: CatalogStatus =
+      statusRaw === 'out_of_stock' || statusRaw === 'discontinued' ? statusRaw : 'available';
+    const mats = parseResourceList(getModalValue(interaction, 'mats'));
+    const fees = parseResourceList(getModalValue(interaction, 'fees'));
+
+    await updateItem(env.DB, guildId, shop.id, targetId, {
+      name,
+      quality_mode: qualityMode,
+      status,
+      mats_prim_json: JSON.stringify(mats),
+      fees_prim_json: JSON.stringify(fees),
+    });
+    ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
+    return ephemeralReply(`Updated item **${name}** and synced <#${shop.catalog_channel_id}>.`);
+  }
+
+  if (modalAction === 'bundle' && targetId) {
+    const name = getModalValue(interaction, 'name').trim();
+    if (!name) return ephemeralReply('Bundle name cannot be empty.');
+    const itemIds = targetId.split(',').filter(Boolean);
+    const firstItem = await getItemById(env.DB, guildId, shop.id, itemIds[0]);
+    if (!firstItem) return ephemeralReply('Selected items not found.');
+
+    const feeRuleRaw = getModalValue(interaction, 'fee_rule').trim().toLowerCase();
+    const feeRule: FeeRule =
+      feeRuleRaw === 'fixed' || feeRuleRaw === 'percent_off' ? feeRuleRaw : 'sum';
+    const pctVal = parseFloat(getModalValue(interaction, 'percent_off'));
+    const percentOff = Number.isFinite(pctVal) ? Math.max(0, Math.min(100, pctVal)) : null;
+    const fixedFees = parseResourceList(getModalValue(interaction, 'fixed_fees'));
+
+    await createBundleWithItems(
+      env.DB,
+      {
+        id: crypto.randomUUID(),
+        guild_id: guildId,
+        shop_id: shop.id,
+        category_id: firstItem.category_id,
+        bundle_key: `${slugifyKey(name)}_${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        quality_mode: 'single',
+        status: 'available',
+        fee_rule: feeRule,
+        fixed_fees_json: feeRule === 'fixed' ? JSON.stringify(fixedFees) : null,
+        percent_off: feeRule === 'percent_off' ? percentOff : null,
+        image_url: null,
+        asset_channel_id: null,
+        asset_message_id: null,
+      },
+      itemIds.map((id) => ({ itemId: id, qty: 1 })),
+    );
+    ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
+    return ephemeralReply(`Created bundle **${name}** (${feeRule}) and synced <#${shop.catalog_channel_id}>.`);
+  }
+
+  if (modalAction === 'event_new') {
+    const name = getModalValue(interaction, 'name').trim();
+    const pct = parseFloat(getModalValue(interaction, 'percent'));
+    if (!name || !Number.isFinite(pct) || pct < 0 || pct > 100) {
+      return ephemeralReply('Please provide a valid event name and percent (0–100).');
+    }
+    const targetRaw = getModalValue(interaction, 'target').trim().toLowerCase();
+    const discountTarget: DiscountTarget =
+      targetRaw === 'mats_only' || targetRaw === 'both' ? targetRaw : 'fees_only';
+    const stackRaw = getModalValue(interaction, 'stack_mode').trim().toLowerCase();
+    const stackMode: StackMode =
+      stackRaw === 'multiplicative' ? 'multiplicative' : 'highest_only';
+
+    await createEvent(env.DB, {
+      id: crypto.randomUUID(),
+      guild_id: guildId,
+      shop_id: shop.id,
+      name,
+      discount_percent: pct,
+      discount_target: discountTarget,
+      stack_mode: stackMode,
+      scope: 'shop',
+      target_ids_json: '[]',
+      starts_at: null,
+      ends_at: null,
+      is_active: 1,
+      created_by_id: actorId,
+    });
+    return ephemeralReply(`Created active event **${name}** (${pct}% off \`${discountTarget}\`, \`${stackMode}\`).`);
+  }
+
+  if (modalAction === 'set_img' && targetId) {
+    const raw = getModalValue(interaction, 'url').trim();
+    let asset = await resolveAssetFromMessageLink(env.DISCORD_TOKEN, raw).catch(() => null);
+    if (!asset) {
+      const extUrl = normalizeExternalImageUrl(raw);
+      if (!extUrl) {
+        return ephemeralReply('Please provide a valid `https://` image URL or Discord `#bot-assets` message link.');
+      }
+      asset = { imageUrl: extUrl, assetChannelId: null, assetMessageId: null };
+    }
+    await setItemImage(
+      env.DB,
+      guildId,
+      shop.id,
+      targetId,
+      asset.imageUrl,
+      asset.assetChannelId,
+      asset.assetMessageId,
+    );
+    ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
+    return ephemeralReply('Image saved to item and catalog synced.');
   }
 
   return ephemeralReply('Unknown Manage modal submission.');

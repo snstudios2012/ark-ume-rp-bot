@@ -121,6 +121,29 @@ export function buildManageMenuPayload(shop: ShopRow) {
           {
             type: ComponentType.BUTTON,
             style: ButtonStyle.SECONDARY,
+            label: 'Edit Item',
+            custom_id: `sc:mgr:edit_item:${shop.id}`,
+          },
+          {
+            type: ComponentType.BUTTON,
+            style: ButtonStyle.SECONDARY,
+            label: 'Clone Item',
+            custom_id: `sc:mgr:clone_item:${shop.id}`,
+          },
+          {
+            type: ComponentType.BUTTON,
+            style: ButtonStyle.SUCCESS,
+            label: 'Sync',
+            custom_id: `sc:mgr:sync:${shop.id}`,
+          },
+        ],
+      },
+      {
+        type: ComponentType.ACTION_ROW,
+        components: [
+          {
+            type: ComponentType.BUTTON,
+            style: ButtonStyle.SECONDARY,
             label: 'Bundle',
             custom_id: `sc:mgr:bundle:${shop.id}`,
           },
@@ -132,9 +155,9 @@ export function buildManageMenuPayload(shop: ShopRow) {
           },
           {
             type: ComponentType.BUTTON,
-            style: ButtonStyle.SUCCESS,
-            label: 'Sync',
-            custom_id: `sc:mgr:sync:${shop.id}`,
+            style: ButtonStyle.SECONDARY,
+            label: 'Set Image',
+            custom_id: `sc:mgr:set_img:${shop.id}`,
           },
         ],
       },

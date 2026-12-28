@@ -88,3 +88,23 @@ export async function createEvent(
     )
     .run();
 }
+
+export async function toggleEventActive(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+  eventId: string,
+): Promise<boolean> {
+  const row = await db
+    .prepare('SELECT is_active FROM events WHERE guild_id = ? AND shop_id = ? AND id = ?')
+    .bind(guildId, shopId, eventId)
+    .first<{ is_active: number }>();
+  if (!row) return false;
+  const next = row.is_active === 1 ? 0 : 1;
+  await db
+    .prepare('UPDATE events SET is_active = ?, updated_at = ? WHERE guild_id = ? AND shop_id = ? AND id = ?')
+    .bind(next, nowEpoch(), guildId, shopId, eventId)
+    .run();
+  return next === 1;
+}
+

@@ -35,9 +35,13 @@ Last updated: 2026-12-28
 - Added hourly cron idle draft reminders (`src/services/cron.ts`) wired into `src/index.ts`.
 - Added concise `README.md` with setup, deployment, and command registration instructions.
 
-## Remaining
-
-### Milestone 2 (Polish)
-- Full `Edit`, `Clone`, `Bundle`, and `Events` interactive CRUD modals/selects inside `Manage`.
+### Milestone 2 (Polish) — Completed
 - Category picker when a shop has >1 category during `Add Item`.
-- Optional image upload / `link_fallback` step during `Add Item` / `Edit`.
+- `Edit Item` pre-filled modal (separate **Materials** and **Fees** fields) + auto-sync `#catalog`.
+- `Clone Item` duplicate with `(Copy)` suffix + auto-sync `#catalog`.
+- `Bundle` multi-select + modal (`sum` / `fixed` / `percent_off` fee rules affecting fees only) + auto-sync `#catalog`.
+- `Events` list, `Create Event` modal, and active/inactive toggle.
+- `Set Image` modal supporting both direct `https://` URLs and `#bot-assets` Discord message links (`ASSET_UPLOAD_MODE=link_fallback`).
+
+## Remaining
+None — **Supply Crate V1** is complete and ready for full end-to-end testing in Discord.
