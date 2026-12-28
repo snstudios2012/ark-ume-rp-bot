@@ -1,0 +1,528 @@
+import type { Env } from '../config';
+import {
+  type CatalogStatus,
+  createItem,
+  getItemById,
+  type ItemRow,
+  type QualityMode,
+  slugifyKey,
+  updateItem,
+} from '../db/catalog';
+import { getShopById } from '../db/shops';
+import { canManageShop } from '../discord/permissions';
+import {
+  type DiscordInteraction,
+  ephemeralReply,
+  InteractionResponseType,
+  jsonResponse,
+} from '../discord/types';
+import { postOrSyncCatalog } from '../services/catalogSync';
+import { parseResourceJson, type ResourceMap } from '../services/resources';
+import { ButtonStyle, ComponentType } from '../ui/catalog';
+
+interface ItemDraft {
+  mode: 'create' | 'edit';
+  shopId: string;
+  categoryId: string;
+  itemId?: string;
+  name: string;
+  hasQuality: boolean;
+  qualityLabel: string;
+  status: CatalogStatus;
+  mats: ResourceMap;
+  fees: ResourceMap;
+}
+
+const ITEM_DRAFT_MARKER = 'Item Builder';
+
+function getModalValue(interaction: DiscordInteraction, customId: string): string {
+  for (const row of interaction.data?.components ?? []) {
+    if (row.component?.custom_id === customId) return row.component.value ?? '';
+    for (const c of row.components ?? []) {
+      if (c.custom_id === customId) return c.value ?? '';
+    }
+  }
+  return '';
+}
+
+function formatMap(map: ResourceMap): string {
+  const entries = Object.entries(map);
+  if (entries.length === 0) return '_None_';
+  return entries.map(([k, v]) => `• ${v}× ${k}`).join('\n');
+}
+
+function parseMapFromField(val: string | undefined): ResourceMap {
+  if (!val || val === '_None_' || val === 'None') return {};
+  const out: ResourceMap = {};
+  for (const raw of val.split('\n')) {
+    const line = raw.replace(/^[•\-*]\s*/, '').trim();
+    const m = line.match(/^(\d+)\s*[×xX]\s*(.+)$/);
+    if (m) {
+      const qty = parseInt(m[1], 10);
+      const name = m[2].trim();
+      if (name && qty > 0) out[name] = qty;
+    }
+  }
+  return out;
+}
+
+function readItemDraft(interaction: DiscordInteraction): ItemDraft | null {
+  const msg = (interaction as unknown as {
+    message?: { embeds?: Array<{ title?: string; fields?: Array<{ name: string; value: string }>; footer?: { text?: string } }> };
+  }).message;
+  const embed = msg?.embeds?.[0];
+  if (!embed?.footer?.text) return null;
+
+  // Footer carries compact key=val metadata (no ugly JSON blob!)
+  // Format: create|shopId|catId  or  edit|shopId|catId|itemId
+  const meta = embed.footer.text.split('|');
+  const mode = meta[0] === 'edit' ? 'edit' : 'create';
+  const shopId = meta[1];
+  const categoryId = meta[2];
+  const itemId = meta[3] || undefined;
+  if (!shopId || !categoryId) return null;
+
+  const field = (name: string) => embed.fields?.find((f) => f.name === name)?.value ?? '';
+  const nameVal = field('Item Name');
+  const qualityVal = field('Quality');
+  const statusVal = field('Status').toLowerCase().trim();
+
+  const status: CatalogStatus =
+    statusVal === 'out_of_stock' || statusVal === 'discontinued' ? statusVal : 'available';
+  const hasQuality = qualityVal !== 'No' && qualityVal !== '_None_' && qualityVal !== '';
+  const qualityLabel = hasQuality && qualityVal !== 'Yes' ? qualityVal : '';
+
+  return {
+    mode,
+    shopId,
+    categoryId,
+    itemId,
+    name: nameVal === '_Not set_' ? '' : nameVal,
+    hasQuality,
+    qualityLabel,
+    status,
+    mats: parseMapFromField(field('Materials')),
+    fees: parseMapFromField(field('Fees')),
+  };
+}
+
+export function buildItemPanelData(draft: ItemDraft) {
+  const footer =
+    draft.mode === 'edit' && draft.itemId
+      ? `edit|${draft.shopId}|${draft.categoryId}|${draft.itemId}`
+      : `create|${draft.shopId}|${draft.categoryId}`;
+
+  const qualityDisplay = draft.hasQuality
+    ? draft.qualityLabel || 'Yes'
+    : 'No';
+
+  return {
+    embeds: [
+      {
+        title: `${ITEM_DRAFT_MARKER} — ${draft.mode === 'edit' ? 'Edit Item' : 'Add Item'}`,
+        description:
+          'Use the dropdowns and buttons below to configure this item, then tap **Save Item**.',
+        fields: [
+          { name: 'Item Name', value: draft.name || '_Not set_', inline: true },
+          { name: 'Quality', value: qualityDisplay, inline: true },
+          { name: 'Status', value: draft.status, inline: true },
+          { name: 'Materials', value: formatMap(draft.mats).slice(0, 1024), inline: true },
+          { name: 'Fees', value: formatMap(draft.fees).slice(0, 1024), inline: true },
+        ],
+        footer: { text: footer },
+      },
+    ],
+    flags: 1 << 6,
+    components: [
+      {
+        type: ComponentType.ACTION_ROW,
+        components: [
+          {
+            type: 3, // STRING_SELECT
+            custom_id: 'sc:ip:quality',
+            placeholder: `Quality: ${draft.hasQuality ? 'Yes' : 'No'} (change...)`,
+            options: [
+              { label: 'No quality', value: 'no', description: 'Standard item' },
+              { label: 'Yes — has quality', value: 'yes', description: 'Enter quality name or number' },
+            ],
+          },
+        ],
+      },
+      {
+        type: ComponentType.ACTION_ROW,
+        components: [
+          {
+            type: 3, // STRING_SELECT
+            custom_id: 'sc:ip:status',
+            placeholder: `Status: ${draft.status} (change...)`,
+            options: [
+              { label: 'Available', value: 'available', description: 'Shown and orderable' },
+              { label: 'Out of Stock', value: 'out_of_stock', description: 'Shown with label, blocked' },
+              { label: 'Discontinued', value: 'discontinued', description: 'Hidden, kept for history' },
+            ],
+          },
+        ],
+      },
+      {
+        type: ComponentType.ACTION_ROW,
+        components: [
+          {
+            type: ComponentType.BUTTON,
+            style: ButtonStyle.PRIMARY,
+            label: 'Edit Name',
+            custom_id: 'sc:ip:modal_name',
+          },
+          {
+            type: ComponentType.BUTTON,
+            style: ButtonStyle.SECONDARY,
+            label: '+ Add Material',
+            custom_id: 'sc:ip:modal_mat',
+          },
+          {
+            type: ComponentType.BUTTON,
+            style: ButtonStyle.SECONDARY,
+            label: '+ Add Fee',
+            custom_id: 'sc:ip:modal_fee',
+          },
+          {
+            type: ComponentType.BUTTON,
+            style: ButtonStyle.SECONDARY,
+            label: 'Remove Entry',
+            custom_id: 'sc:ip:remove',
+          },
+        ],
+      },
+      {
+        type: ComponentType.ACTION_ROW,
+        components: [
+          {
+            type: ComponentType.BUTTON,
+            style: ButtonStyle.SUCCESS,
+            label: 'Save Item',
+            custom_id: 'sc:ip:save',
+          },
+          {
+            type: ComponentType.BUTTON,
+            style: ButtonStyle.SECONDARY,
+            label: 'Cancel',
+            custom_id: 'sc:ip:cancel',
+          },
+        ],
+      },
+    ],
+  };
+}
+
+export function openAddItemPanel(shopId: string, categoryId: string): Response {
+  return jsonResponse({
+    type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+    data: buildItemPanelData({
+      mode: 'create',
+      shopId,
+      categoryId,
+      name: '',
+      hasQuality: false,
+      qualityLabel: '',
+      status: 'available',
+      mats: {},
+      fees: {},
+    }),
+  });
+}
+
+export function openEditItemPanel(item: ItemRow): Response {
+  return jsonResponse({
+    type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+    data: buildItemPanelData({
+      mode: 'edit',
+      shopId: item.shop_id,
+      categoryId: item.category_id,
+      itemId: item.id,
+      name: item.name,
+      hasQuality: item.quality_mode === 'dual',
+      qualityLabel: item.quality_mode === 'dual' ? 'Yes' : '',
+      status: item.status,
+      mats: parseResourceJson(item.mats_prim_json),
+      fees: parseResourceJson(item.fees_prim_json),
+    }),
+  });
+}
+
+export async function handleItemPanelComponent(
+  interaction: DiscordInteraction,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const guildId = interaction.guild_id;
+  if (!guildId) return ephemeralReply('Server only.');
+
+  const action = (interaction.data?.custom_id ?? '').slice('sc:ip:'.length);
+  if (action === 'cancel') {
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: { content: 'Cancelled.', embeds: [], components: [] },
+    });
+  }
+
+  const draft = readItemDraft(interaction);
+  if (!draft) {
+    return ephemeralReply('This panel expired. Please open **Add Item** or **Edit Item** again.');
+  }
+
+  const shop = await getShopById(env.DB, guildId, draft.shopId);
+  if (!shop) return ephemeralReply('Shop not found.');
+  if (!canManageShop(interaction, shop)) return ephemeralReply('Shop Owner only.');
+
+  if (action === 'quality') {
+    const val = interaction.data?.values?.[0];
+    if (val === 'yes') {
+      draft.hasQuality = true;
+      return jsonResponse({
+        type: InteractionResponseType.MODAL,
+        data: {
+          custom_id: 'sc:ip_modal:quality',
+          title: 'Quality Name / Number',
+          components: [
+            {
+              type: ComponentType.ACTION_ROW,
+              components: [
+                {
+                  type: ComponentType.TEXT_INPUT,
+                  custom_id: 'quality_label',
+                  label: 'Quality name or number',
+                  style: 1,
+                  required: true,
+                  value: draft.qualityLabel,
+                  max_length: 40,
+                },
+              ],
+            },
+          ],
+        },
+      });
+    }
+    draft.hasQuality = false;
+    draft.qualityLabel = '';
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: buildItemPanelData(draft),
+    });
+  }
+
+  if (action === 'status') {
+    const val = interaction.data?.values?.[0];
+    if (val === 'available' || val === 'out_of_stock' || val === 'discontinued') {
+      draft.status = val;
+    }
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: buildItemPanelData(draft),
+    });
+  }
+
+  if (action === 'modal_name') {
+    return jsonResponse({
+      type: InteractionResponseType.MODAL,
+      data: {
+        custom_id: 'sc:ip_modal:name',
+        title: 'Item Name',
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: ComponentType.TEXT_INPUT,
+                custom_id: 'name',
+                label: 'Item Name',
+                style: 1,
+                required: true,
+                value: draft.name,
+                max_length: 80,
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'modal_mat' || action === 'modal_fee') {
+    const isMat = action === 'modal_mat';
+    return jsonResponse({
+      type: InteractionResponseType.MODAL,
+      data: {
+        custom_id: isMat ? 'sc:ip_modal:add_mat' : 'sc:ip_modal:add_fee',
+        title: isMat ? 'Add Material' : 'Add Fee',
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: ComponentType.TEXT_INPUT,
+                custom_id: 'entry_name',
+                label: isMat ? 'Material Name' : 'Fee Name',
+                style: 1,
+                required: true,
+                max_length: 60,
+              },
+            ],
+          },
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: ComponentType.TEXT_INPUT,
+                custom_id: 'entry_qty',
+                label: 'Quantity',
+                style: 1,
+                required: true,
+                max_length: 12,
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'remove') {
+    const options: Array<{ label: string; value: string }> = [];
+    for (const [k, v] of Object.entries(draft.mats)) {
+      options.push({ label: `Mat: ${v}× ${k}`.slice(0, 100), value: `mat:${k}`.slice(0, 100) });
+    }
+    for (const [k, v] of Object.entries(draft.fees)) {
+      options.push({ label: `Fee: ${v}× ${k}`.slice(0, 100), value: `fee:${k}`.slice(0, 100) });
+    }
+    if (options.length === 0) {
+      return ephemeralReply('No materials or fees to remove.');
+    }
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: {
+        ...buildItemPanelData(draft),
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: 3,
+                custom_id: 'sc:ip:remove_pick',
+                placeholder: 'Select material or fee to remove...',
+                options: options.slice(0, 25),
+              },
+            ],
+          },
+          ...buildItemPanelData(draft).components.slice(1),
+        ],
+      },
+    });
+  }
+
+  if (action === 'remove_pick') {
+    const picked = interaction.data?.values?.[0] ?? '';
+    if (picked.startsWith('mat:')) {
+      delete draft.mats[picked.slice(4)];
+    } else if (picked.startsWith('fee:')) {
+      delete draft.fees[picked.slice(4)];
+    }
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: buildItemPanelData(draft),
+    });
+  }
+
+  if (action === 'save') {
+    if (!draft.name.trim()) {
+      return ephemeralReply('Please set an **Item Name** before saving.');
+    }
+    const qualityMode: QualityMode = draft.hasQuality ? 'dual' : 'single';
+    if (draft.mode === 'edit' && draft.itemId) {
+      const existing = await getItemById(env.DB, guildId, shop.id, draft.itemId);
+      if (!existing) return ephemeralReply('Item not found.');
+      await updateItem(env.DB, guildId, shop.id, draft.itemId, {
+        name: draft.name.trim(),
+        quality_mode: qualityMode,
+        status: draft.status,
+        mats_prim_json: JSON.stringify(draft.mats),
+        fees_prim_json: JSON.stringify(draft.fees),
+      });
+      ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
+      return jsonResponse({
+        type: InteractionResponseType.UPDATE_MESSAGE,
+        data: {
+          content: `Updated **${draft.name}** and synced <#${shop.catalog_channel_id}>.`,
+          embeds: [],
+          components: [],
+        },
+      });
+    }
+
+    await createItem(env.DB, {
+      id: crypto.randomUUID(),
+      guild_id: guildId,
+      shop_id: shop.id,
+      category_id: draft.categoryId,
+      item_key: `${slugifyKey(draft.name)}_${Math.random().toString(36).slice(2, 6)}`,
+      name: draft.name.trim(),
+      quality_mode: qualityMode,
+      status: draft.status,
+      mats_prim_json: JSON.stringify(draft.mats),
+      fees_prim_json: JSON.stringify(draft.fees),
+      mats_hq_json: null,
+      fees_hq_json: null,
+      image_url: null,
+      asset_channel_id: null,
+      asset_message_id: null,
+      stock_qty: null,
+    });
+    ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: {
+        content: `Added **${draft.name}** and synced <#${shop.catalog_channel_id}>.`,
+        embeds: [],
+        components: [],
+      },
+    });
+  }
+
+  return ephemeralReply('Unknown item panel action.');
+}
+
+export async function handleItemPanelModal(
+  interaction: DiscordInteraction,
+  env: Env,
+): Promise<Response> {
+  const guildId = interaction.guild_id;
+  if (!guildId) return ephemeralReply('Server only.');
+
+  const draft = readItemDraft(interaction);
+  if (!draft) {
+    return ephemeralReply('This panel expired. Please open **Add Item** or **Edit Item** again.');
+  }
+
+  const shop = await getShopById(env.DB, guildId, draft.shopId);
+  if (!shop) return ephemeralReply('Shop not found.');
+  if (!canManageShop(interaction, shop)) return ephemeralReply('Shop Owner only.');
+
+  const action = (interaction.data?.custom_id ?? '').slice('sc:ip_modal:'.length);
+  if (action === 'name') {
+    draft.name = getModalValue(interaction, 'name').trim();
+  } else if (action === 'quality') {
+    draft.hasQuality = true;
+    draft.qualityLabel = getModalValue(interaction, 'quality_label').trim();
+  } else if (action === 'add_mat' || action === 'add_fee') {
+    const entryName = getModalValue(interaction, 'entry_name').trim();
+    const qty = parseInt(getModalValue(interaction, 'entry_qty').trim(), 10);
+    if (!entryName || !Number.isFinite(qty) || qty <= 0) {
+      return ephemeralReply('Please enter a valid name and positive whole number quantity.');
+    }
+    const target = action === 'add_mat' ? draft.mats : draft.fees;
+    target[entryName] = (target[entryName] ?? 0) + qty;
+  }
+
+  return jsonResponse({
+    type: InteractionResponseType.UPDATE_MESSAGE,
+    data: buildItemPanelData(draft),
+  });
+}

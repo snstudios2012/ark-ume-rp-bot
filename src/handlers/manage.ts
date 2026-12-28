@@ -31,6 +31,7 @@ import { postOrSyncCatalog } from '../services/catalogSync';
 import type { DiscountTarget, StackMode } from '../services/pricing';
 import { parseResourceJson, parseResourceList } from '../services/resources';
 import { ButtonStyle, buildManageMenuPayload, ComponentType } from '../ui/catalog';
+import { openAddItemPanel, openEditItemPanel } from './itemPanel';
 
 function getModalValue(interaction: DiscordInteraction, customId: string): string {
   for (const row of interaction.data?.components ?? []) {
@@ -225,16 +226,13 @@ export async function handleManageComponent(
       });
     }
     const targetCat = categories.find((c) => c.id === extraId) ?? categories[0];
-    return buildItemModal(
-      `sc:modal:add_item:${shop.id}:${targetCat.id}`,
-      `Add Item (${targetCat.name})`,
-    );
+    return openAddItemPanel(shop.id, targetCat.id);
   }
 
   if (action === 'add_item_cat') {
     const catId = interaction.data?.values?.[0];
     if (!catId) return ephemeralReply('No category selected.');
-    return buildItemModal(`sc:modal:add_item:${shop.id}:${catId}`, 'Add Item');
+    return openAddItemPanel(shop.id, catId);
   }
 
   if (action === 'edit_item') {
@@ -271,13 +269,7 @@ export async function handleManageComponent(
     if (!itemId) return ephemeralReply('No item selected.');
     const item = await getItemById(env.DB, guildId, shop.id, itemId);
     if (!item) return ephemeralReply('Item not found.');
-    return buildItemModal(`sc:modal:edit_item:${shop.id}:${item.id}`, `Edit ${item.name}`, {
-      name: item.name,
-      qualityMode: item.quality_mode,
-      status: item.status,
-      mats: resourceMapToText(item.mats_prim_json),
-      fees: resourceMapToText(item.fees_prim_json),
-    });
+    return openEditItemPanel(item);
   }
 
   if (action === 'clone_item') {
