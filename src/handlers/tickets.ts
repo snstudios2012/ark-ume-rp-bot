@@ -200,12 +200,23 @@ export async function handleTicketOpen(
   const HISTORY = String(1n << 16n);
   const ALLOW_BITS = String(BigInt(VIEW) | BigInt(SEND) | BigInt(HISTORY));
 
-  const overwrites: Array<{ id: string; type: 0 | 1; allow?: string; deny?: string }> = [
-    { id: guildId, type: 0, deny: VIEW },
-    { id: buyerId, type: 1, allow: ALLOW_BITS },
-    { id: shop.owner_id, type: shop.owner_type === 'role' ? 0 : 1, allow: ALLOW_BITS },
-    { id: env.DISCORD_APPLICATION_ID, type: 1, allow: ALLOW_BITS },
-  ];
+  const overwritesMap = new Map<
+    string,
+    { id: string; type: 0 | 1; allow?: string; deny?: string }
+  >();
+  overwritesMap.set(guildId, { id: guildId, type: 0, deny: VIEW });
+  overwritesMap.set(buyerId, { id: buyerId, type: 1, allow: ALLOW_BITS });
+  overwritesMap.set(shop.owner_id, {
+    id: shop.owner_id,
+    type: shop.owner_type === 'role' ? 0 : 1,
+    allow: ALLOW_BITS,
+  });
+  overwritesMap.set(env.DISCORD_APPLICATION_ID, {
+    id: env.DISCORD_APPLICATION_ID,
+    type: 1,
+    allow: ALLOW_BITS,
+  });
+  const overwrites = Array.from(overwritesMap.values());
 
   let ticketChannel: { id: string; name: string };
   try {
@@ -215,9 +226,12 @@ export async function handleTicketOpen(
       parent_id: shop.orders_category_id,
       permission_overwrites: overwrites,
     });
-  } catch {
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error('Ticket channel create failed:', detail);
     return ephemeralReply(
-      'Could not create ticket channel. Please check that the bot has **Manage Channels** permission.',
+      'Could not create ticket channel. Please check that the bot has **Manage Channels** permission.' +
+        `\nDetails: \`${detail.slice(0, 220)}\``,
     );
   }
 

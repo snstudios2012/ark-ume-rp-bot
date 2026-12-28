@@ -229,22 +229,6 @@ export function buildItemPanelData(draft: ItemDraft) {
         components: [
           {
             type: ComponentType.BUTTON,
-            style: ButtonStyle.SECONDARY,
-            label: draft.imageUrl ? 'Change Image' : 'Set Image',
-            custom_id: 'sc:ip:modal_img',
-          },
-          ...(draft.imageUrl
-            ? [
-                {
-                  type: ComponentType.BUTTON,
-                  style: ButtonStyle.SECONDARY,
-                  label: 'Remove Image',
-                  custom_id: 'sc:ip:rm_img',
-                },
-              ]
-            : []),
-          {
-            type: ComponentType.BUTTON,
             style: ButtonStyle.SUCCESS,
             label: 'Save Item',
             custom_id: saveCustomId,
