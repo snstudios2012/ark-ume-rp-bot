@@ -274,7 +274,26 @@ export async function handleTicketOpen(
     })(),
   );
 
-  return ephemeralReply(`Ticket created: <#${ticketChannel.id}> (**${orderCode}**).`);
+  return jsonResponse({
+    type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+    data: {
+      content: `Ticket created: <#${ticketChannel.id}> (**${orderCode}**).`,
+      flags: 1 << 6,
+      components: [
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.BUTTON,
+              style: 5, // LINK
+              label: 'Go to Ticket',
+              url: `https://discord.com/channels/${guildId}/${ticketChannel.id}`,
+            },
+          ],
+        },
+      ],
+    },
+  });
 }
 
 export async function handleTicketAction(
@@ -349,14 +368,42 @@ export async function handleTicketAction(
         `Ticket line limit reached (${existingLines.length}/${shop.max_lines_per_ticket}). Remove an item first.`,
       );
     }
-    const items = await listItemsByShop(env.DB, guildId, shop.id, false);
-    const available = items.filter((i) => i.status === 'available').slice(0, 25);
-    if (available.length === 0) return ephemeralReply('No available items in this shop.');
+    const [items, bundles] = await Promise.all([
+      listItemsByShop(env.DB, guildId, shop.id, false),
+      listBundlesByShop(env.DB, guildId, shop.id, false),
+    ]);
+    const bundleItems = await listBundleItems(env.DB, bundles.map((b) => b.id));
+    const itemsById = new Map(items.map((i) => [i.id, i]));
+
+    const options: Array<{ label: string; value: string; description: string }> = [];
+    for (const i of items) {
+      if (i.status !== 'available') continue;
+      options.push({
+        label: i.name.slice(0, 100),
+        value: `item:${i.id}`,
+        description: i.quality_mode === 'dual' ? 'Item (has quality)' : 'Item',
+      });
+    }
+    for (const b of bundles) {
+      if (b.status !== 'available') continue;
+      const linked = bundleItems.filter((bi) => bi.bundle_id === b.id);
+      const hasUnavailable = linked.some((bi) => {
+        const target = itemsById.get(bi.item_id);
+        return !target || target.status !== 'available';
+      });
+      if (hasUnavailable) continue;
+      options.push({
+        label: `📦 ${b.name}`.slice(0, 100),
+        value: `bundle:${b.id}`,
+        description: 'Bundle',
+      });
+    }
+    if (options.length === 0) return ephemeralReply('No available items or bundles in this shop.');
 
     return jsonResponse({
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
       data: {
-        content: 'Pick an item to add to this order (qty 1 — run again for more):',
+        content: 'Pick an item or bundle to add to this order:',
         flags: 1 << 6,
         components: [
           {
@@ -365,12 +412,8 @@ export async function handleTicketAction(
               {
                 type: 3, // STRING_SELECT
                 custom_id: `sc:tk_pick_item:${order.id}`,
-                placeholder: 'Select an item...',
-                options: available.map((i) => ({
-                  label: i.name.slice(0, 100),
-                  value: i.id,
-                  description: i.quality_mode === 'dual' ? 'Has quality' : 'Standard',
-                })),
+                placeholder: 'Select an item or bundle...',
+                options: options.slice(0, 25),
               },
             ],
           },
