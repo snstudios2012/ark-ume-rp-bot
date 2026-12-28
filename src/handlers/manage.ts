@@ -21,6 +21,7 @@ import {
   updateCategoryName,
   updateItem,
 } from '../db/catalog';
+import { listGuildCurrencies } from '../db/currencies';
 import {
   createEvent,
   deleteEvent,
@@ -533,6 +534,44 @@ export async function handleManageComponent(
         ],
       });
     } else if (rule === 'fixed') {
+      const currencies = await listGuildCurrencies(env.DB, guildId);
+      if (currencies.length > 0) {
+        const msg = (interaction as unknown as {
+          message?: { embeds?: Array<{ fields?: Array<{ name: string; value: string }> }> };
+        }).message;
+        const selectedField =
+          msg?.embeds?.[0]?.fields?.find((f) => f.name === 'Selected Items')?.value ?? '';
+        return jsonResponse({
+          type: InteractionResponseType.UPDATE_MESSAGE,
+          data: {
+            embeds: [
+              {
+                title: 'Create Bundle — Fixed Fee',
+                description: 'Select 1 to 4 server currencies for this bundle’s fixed fees.',
+                fields: [{ name: 'Selected Items', value: selectedField || 'None' }],
+              },
+            ],
+            components: [
+              {
+                type: ComponentType.ACTION_ROW,
+                components: [
+                  {
+                    type: 3,
+                    custom_id: `sc:mgr:bundle_cur_pick:${shop.id}`,
+                    placeholder: 'Select fee currency (1–4)...',
+                    min_values: 1,
+                    max_values: Math.min(currencies.length, 4),
+                    options: currencies.slice(0, 25).map((c) => ({
+                      label: c.slice(0, 100),
+                      value: c.slice(0, 100),
+                    })),
+                  },
+                ],
+              },
+            ],
+          },
+        });
+      }
       components.push(
         {
           type: ComponentType.ACTION_ROW,
@@ -580,6 +619,46 @@ export async function handleManageComponent(
       data: {
         custom_id: `sc:modal:bundle:${shop.id}:${rule}`,
         title: 'Create Bundle',
+        components,
+      },
+    });
+  }
+
+  if (action === 'bundle_cur_pick') {
+    const picked = (interaction.data?.values ?? []).slice(0, 4);
+    if (picked.length === 0) return ephemeralReply('Select at least 1 currency.');
+    const components: Array<{ type: number; components: unknown[] }> = [
+      {
+        type: ComponentType.ACTION_ROW,
+        components: [
+          {
+            type: ComponentType.TEXT_INPUT,
+            custom_id: 'name',
+            label: 'Bundle Name',
+            style: 1,
+            required: true,
+          },
+        ],
+      },
+      ...picked.map((cur, idx) => ({
+        type: ComponentType.ACTION_ROW,
+        components: [
+          {
+            type: ComponentType.TEXT_INPUT,
+            custom_id: `cur_amt_${idx}`,
+            label: `${cur}`.slice(0, 45),
+            style: 1,
+            required: true,
+            placeholder: 'Enter whole number amount',
+          },
+        ],
+      })),
+    ];
+    return jsonResponse({
+      type: InteractionResponseType.MODAL,
+      data: {
+        custom_id: `sc:modal:bundle_fixed:${shop.id}:${picked.join('|')}`.slice(0, 100),
+        title: 'Create Fixed Fee Bundle',
         components,
       },
     });
@@ -1203,6 +1282,62 @@ export async function handleManageModal(
     await updateCategoryName(env.DB, guildId, shop.id, targetId, name);
     ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
     return ephemeralReply(`Renamed category to **${name}** and synced <#${shop.catalog_channel_id}>.`);
+  }
+
+  if (modalAction === 'bundle_fixed' && targetId) {
+    const name = getModalValue(interaction, 'name').trim();
+    if (!name) return ephemeralReply('Bundle name cannot be empty.');
+    const curNames = targetId.split('|').filter(Boolean);
+    const fixedFees: Record<string, number> = {};
+    for (let i = 0; i < curNames.length; i++) {
+      const amt = parseInt(getModalValue(interaction, `cur_amt_${i}`).trim(), 10);
+      if (!Number.isFinite(amt) || amt <= 0) {
+        return ephemeralReply(`Please enter a valid positive amount for **${curNames[i]}**.`);
+      }
+      fixedFees[curNames[i]] = (fixedFees[curNames[i]] ?? 0) + amt;
+    }
+
+    const msg = (interaction as unknown as {
+      message?: { embeds?: Array<{ fields?: Array<{ name: string; value: string }> }> };
+    }).message;
+    const selectedField =
+      msg?.embeds?.[0]?.fields?.find((f) => f.name === 'Selected Items')?.value ?? '';
+    const chosenNames = selectedField
+      .split('\n')
+      .map((l) => l.replace(/^[•\-*]\s*/, '').trim())
+      .filter(Boolean);
+
+    const shopItems = await listItemsByShop(env.DB, guildId, shop.id, false);
+    const itemIds = chosenNames
+      .map((n) => shopItems.find((i) => i.name === n)?.id)
+      .filter((id): id is string => Boolean(id));
+    if (itemIds.length < 2) {
+      return ephemeralReply('Could not resolve the selected items. Please try **Bundle** again.');
+    }
+    const firstItem = shopItems.find((i) => i.id === itemIds[0])!;
+
+    await createBundleWithItems(
+      env.DB,
+      {
+        id: crypto.randomUUID(),
+        guild_id: guildId,
+        shop_id: shop.id,
+        category_id: firstItem.category_id,
+        bundle_key: `${slugifyKey(name)}_${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        quality_mode: 'single',
+        status: 'available',
+        fee_rule: 'fixed',
+        fixed_fees_json: JSON.stringify(fixedFees),
+        percent_off: null,
+        image_url: null,
+        asset_channel_id: null,
+        asset_message_id: null,
+      },
+      itemIds.map((id) => ({ itemId: id, qty: 1 })),
+    );
+    ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
+    return ephemeralReply(`Created bundle **${name}** and synced <#${shop.catalog_channel_id}>.`);
   }
 
   return ephemeralReply('Unknown Manage modal submission.');
