@@ -44,4 +44,15 @@ Last updated: 2026-12-28
 - `Set Image` modal supporting both direct `https://` URLs and `#bot-assets` Discord message links (`ASSET_UPLOAD_MODE=link_fallback`).
 
 ## Remaining
-None — **Supply Crate V1** is complete and ready for full end-to-end testing in Discord.
+None — **Supply Crate V1** core is complete and deployed green (`52292909241`).
+
+## Deferred to V2 — Item Images
+- **What we built:**
+  - `assets_channel_id` on `guild_settings` (`/setup`) and optional per-shop `assets_channel_id` on `shops` (`migrations/0003_shop_assets_channel.sql`).
+  - `image_url`, `asset_channel_id`, `asset_message_id` columns on `items` / `bundles`, and `banner_url` on `shops` (`migrations/0002_shop_banner.sql`).
+  - Paginated `#bot-assets` image picker (`listChannelImagesPage` in `src/services/assets.ts`) + `Set / Change / Remove Image` buttons in `src/handlers/itemPanel.ts`.
+- **What didn't work & why:**
+  1. **#catalog item embeds don't render `item.image_url` yet** — `buildCategoryEmbed` in `src/ui/catalog.ts` currently combines all items of a category into one text embed (`title` + `description`), and Discord embeds only support one `thumbnail`/`image` per embed.
+  2. **Wiki / external page URLs** (like `wiki.gg` page links) don't render as thumbnails unless they point directly to an image file (`.png`/`.jpg`/`.webp`).
+  3. **Empty assets picker** happens if the bot lacks `Read Message History` in the chosen assets channel, or if the image messages weren't found as `image/*` attachments.
+- **V2 Plan:** Switch `#catalog` to 1 embed per item (or a per-item view) to render `thumbnail`/`image` reliably, and test Discord modal `File Upload` or a dedicated image hosting flow.
