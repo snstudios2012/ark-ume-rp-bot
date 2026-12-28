@@ -4,6 +4,7 @@ import {
   createBundleWithItems,
   createCategory,
   createItem,
+  deleteItemIfUnused,
   type FeeRule,
   getItemById,
   listCategories,
@@ -618,6 +619,49 @@ export async function handleManageComponent(
         ],
       },
     });
+  }
+
+  if (action === 'delete_item') {
+    const items = await listItemsByShop(env.DB, guildId, shop.id, true);
+    if (items.length === 0) return ephemeralReply('No items found to delete.');
+    return jsonResponse({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        content:
+          'Select an unused item to delete (items linked to bundles or past orders cannot be deleted — mark them **Discontinued** instead):',
+        flags: 1 << 6,
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: 3,
+                custom_id: `sc:mgr:delete_item_pick:${shop.id}`,
+                placeholder: 'Choose item to delete...',
+                options: items.slice(0, 25).map((i) => ({
+                  label: i.name.slice(0, 100),
+                  value: i.id,
+                  description: i.status,
+                })),
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'delete_item_pick') {
+    const itemId = interaction.data?.values?.[0];
+    if (!itemId) return ephemeralReply('No item selected.');
+    const item = await getItemById(env.DB, guildId, shop.id, itemId);
+    if (!item) return ephemeralReply('Item not found.');
+    const res = await deleteItemIfUnused(env.DB, guildId, shop.id, itemId);
+    if (!res.ok) {
+      return ephemeralReply(res.reason);
+    }
+    ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
+    return ephemeralReply(`Deleted **${item.name}** and synced <#${shop.catalog_channel_id}>.`);
   }
 
   if (action === 'sync') {

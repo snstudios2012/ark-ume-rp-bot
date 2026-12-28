@@ -160,6 +160,12 @@ export function buildManageMenuPayload(shop: ShopRow) {
             label: 'Set Image',
             custom_id: `sc:mgr:set_img:${shop.id}`,
           },
+          {
+            type: ComponentType.BUTTON,
+            style: ButtonStyle.DANGER,
+            label: 'Delete Item',
+            custom_id: `sc:mgr:delete_item:${shop.id}`,
+          },
         ],
       },
     ],
