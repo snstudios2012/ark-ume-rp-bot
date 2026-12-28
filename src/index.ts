@@ -31,7 +31,7 @@ async function handleInteraction(
   if (interaction.type === InteractionType.APPLICATION_COMMAND) {
     const commandName = interaction.data?.name;
     if (commandName === 'setup') {
-      return handleSetupCommand(interaction, env);
+      return handleSetupCommand(interaction, env, ctx);
     }
     if (commandName === 'shop') {
       return handleShopCommand(interaction, env, ctx);
@@ -100,7 +100,13 @@ export default {
       return new Response('Invalid JSON body', { status: 400 });
     }
 
-    return handleInteraction(interaction, env, ctx);
+    try {
+      return await handleInteraction(interaction, env, ctx);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('Unhandled interaction error:', msg);
+      return ephemeralReply(`⚠️ Something went wrong: \`${msg.slice(0, 300)}\``);
+    }
   },
 
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {

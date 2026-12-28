@@ -14,6 +14,7 @@ import {
 export async function handleSetupCommand(
   interaction: DiscordInteraction,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<Response> {
   if (!interaction.guild_id) {
     return ephemeralReply('This command can only be used inside a server.');
@@ -39,16 +40,14 @@ export async function handleSetupCommand(
 
   await upsertAssetsChannel(env.DB, interaction.guild_id, assetsChannelId);
 
-  let topicNotice = '';
-  try {
-    await updateChannelTopic(env.DISCORD_TOKEN, assetsChannelId, ASSETS_CHANNEL_TOPIC);
-  } catch {
-    topicNotice =
-      `\n(Could not update the channel topic automatically — please set it to: *"${ASSETS_CHANNEL_TOPIC}"*)`;
-  }
+  ctx.waitUntil(
+    updateChannelTopic(env.DISCORD_TOKEN, assetsChannelId, ASSETS_CHANNEL_TOPIC).catch(
+      (err) => console.error('Failed to update #bot-assets topic:', err),
+    ),
+  );
 
   return ephemeralReply(
     `Server setup saved. Asset channel set to <#${assetsChannelId}>.` +
-      `\nReminder: *${ASSETS_CHANNEL_TOPIC}*${topicNotice}`,
+      `\nReminder: *${ASSETS_CHANNEL_TOPIC}*`,
   );
 }
