@@ -51,21 +51,21 @@ const commands = [
         options: [
           {
             name: 'name',
-            description: 'Display name of the shop.',
+            description: 'Optional: leave blank to open the interactive shop setup panel.',
             type: OPTION_TYPE.STRING,
-            required: true,
+            required: false,
           },
           {
             name: 'prefix',
             description: 'Order ID prefix (unique per server, e.g. SHP).',
             type: OPTION_TYPE.STRING,
-            required: true,
+            required: false,
           },
           {
             name: 'owner',
             description: 'Shop Owner role or user.',
             type: OPTION_TYPE.MENTIONABLE,
-            required: true,
+            required: false,
           },
           {
             name: 'catalog_channel',
@@ -150,7 +150,7 @@ const commands = [
             name: 'prefix',
             description: 'Order prefix of the shop to configure.',
             type: OPTION_TYPE.STRING,
-            required: true,
+            required: false,
           },
           {
             name: 'owner',

@@ -2,6 +2,10 @@ import type { Env } from './config';
 import { handleSetupCommand, handleSetupComponent } from './commands/setup';
 import { handleShopCommand } from './commands/shop';
 import {
+  handleShopPanelComponent,
+  handleShopPanelModal,
+} from './commands/shopPanel';
+import {
   type DiscordInteraction,
   ephemeralReply,
   InteractionResponseType,
@@ -44,6 +48,9 @@ async function handleInteraction(
     if (customId.startsWith('sc:setup:')) {
       return handleSetupComponent(interaction, env, ctx);
     }
+    if (customId.startsWith('sc:sp:')) {
+      return handleShopPanelComponent(interaction, env, ctx);
+    }
     if (customId.startsWith('sc:manage:') || customId.startsWith('sc:mgr:')) {
       return handleManageComponent(interaction, env, ctx);
     }
@@ -66,6 +73,9 @@ async function handleInteraction(
 
   if (interaction.type === InteractionType.MODAL_SUBMIT) {
     const customId = interaction.data?.custom_id ?? '';
+    if (customId.startsWith('sc:sp_modal:')) {
+      return handleShopPanelModal(interaction, env);
+    }
     if (customId.startsWith('sc:modal:')) {
       return handleManageModal(interaction, env, ctx);
     }

@@ -17,6 +17,7 @@ import {
 } from '../services/assets';
 import { postOrSyncCatalog } from '../services/catalogSync';
 import type { StackMode } from '../services/pricing';
+import { openConfigShopPanel, openCreateShopPanel } from './shopPanel';
 
 function getOption(options: DiscordCommandOption[] | undefined, name: string) {
   return options?.find((o) => o.name === name)?.value;
@@ -51,7 +52,7 @@ export async function handleShopCommand(
     let logsChannelId = String(getOption(opts, 'logs_channel') ?? '').trim();
 
     if (!name || !prefix || !ownerId) {
-      return ephemeralReply('Missing required options: `name`, `prefix`, and `owner`.');
+      return openCreateShopPanel();
     }
 
     const existing = await getShopByPrefix(env.DB, guildId, prefix);
@@ -161,9 +162,15 @@ export async function handleShopCommand(
 
   if (sub.name === 'config') {
     const prefix = String(getOption(opts, 'prefix') ?? '').trim().toUpperCase();
+    if (!prefix) {
+      return openCreateShopPanel();
+    }
     const shop = await getShopByPrefix(env.DB, guildId, prefix);
     if (!shop) {
       return ephemeralReply(`No shop found with prefix \`${prefix}\` in this server.`);
+    }
+    if (!opts || opts.length <= 1) {
+      return openConfigShopPanel(shop);
     }
 
     const patch: Parameters<typeof updateShopConfig>[3] = {};
