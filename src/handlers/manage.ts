@@ -541,6 +541,19 @@ export async function handleManageComponent(
               },
             ],
           },
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: ComponentType.TEXT_INPUT,
+                custom_id: 'dates',
+                label: 'UTC Dates (optional: YYYY-MM-DD to YYYY-MM-DD)',
+                style: 1,
+                required: false,
+                placeholder: '2026-12-01 to 2026-12-31',
+              },
+            ],
+          },
         ],
       },
     });
@@ -757,6 +770,21 @@ export async function handleManageModal(
     const stackMode: StackMode =
       stackRaw === 'multiplicative' ? 'multiplicative' : 'highest_only';
 
+    const datesRaw = getModalValue(interaction, 'dates').trim();
+    let startsAt: number | null = null;
+    let endsAt: number | null = null;
+    if (datesRaw) {
+      const match = datesRaw.match(/(\d{4}-\d{2}-\d{2})(?:\s*(?:to|–|-)\s*(\d{4}-\d{2}-\d{2}))?/i);
+      if (match) {
+        const s = Date.parse(`${match[1]}T00:00:00Z`);
+        if (Number.isFinite(s)) startsAt = Math.floor(s / 1000);
+        if (match[2]) {
+          const e = Date.parse(`${match[2]}T23:59:59Z`);
+          if (Number.isFinite(e)) endsAt = Math.floor(e / 1000);
+        }
+      }
+    }
+
     await createEvent(env.DB, {
       id: crypto.randomUUID(),
       guild_id: guildId,
@@ -767,12 +795,16 @@ export async function handleManageModal(
       stack_mode: stackMode,
       scope: 'shop',
       target_ids_json: '[]',
-      starts_at: null,
-      ends_at: null,
+      starts_at: startsAt,
+      ends_at: endsAt,
       is_active: 1,
       created_by_id: actorId,
     });
-    return ephemeralReply(`Created active event **${name}** (${pct}% off \`${discountTarget}\`, \`${stackMode}\`).`);
+    const dateNote =
+      startsAt || endsAt
+        ? `\nWindow: ${startsAt ? `<t:${startsAt}:d>` : 'now'} → ${endsAt ? `<t:${endsAt}:d>` : 'open'}`
+        : '';
+    return ephemeralReply(`Created active event **${name}** (${pct}% off \`${discountTarget}\`, \`${stackMode}\`).${dateNote}`);
   }
 
   if (modalAction === 'set_img' && targetId) {

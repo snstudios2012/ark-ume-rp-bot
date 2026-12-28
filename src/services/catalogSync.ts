@@ -12,6 +12,34 @@ import {
   buildEmptyCatalogPayload,
 } from '../ui/catalog';
 
+async function postOrEditMessage(
+  token: string,
+  channelId: string,
+  existingMessageId: string | null | undefined,
+  payload: Record<string, unknown>,
+): Promise<string> {
+  if (existingMessageId) {
+    try {
+      await discordFetch(token, `/channels/${channelId}/messages/${existingMessageId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      return existingMessageId;
+    } catch {
+      // Fall back to posting a fresh message if the old one was deleted or inaccessible.
+    }
+  }
+  const created = await discordFetch<{ id: string }>(
+    token,
+    `/channels/${channelId}/messages`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+  return created.id;
+}
+
 export async function postOrSyncCatalog(
   token: string,
   db: D1Database,
@@ -19,10 +47,12 @@ export async function postOrSyncCatalog(
 ): Promise<void> {
   const categories = await listCategories(db, shop.guild_id, shop.id);
   if (categories.length === 0) {
-    await discordFetch(token, `/channels/${shop.catalog_channel_id}/messages`, {
-      method: 'POST',
-      body: JSON.stringify(buildEmptyCatalogPayload(shop)),
-    });
+    await postOrEditMessage(
+      token,
+      shop.catalog_channel_id,
+      null,
+      buildEmptyCatalogPayload(shop),
+    );
     return;
   }
 
@@ -55,12 +85,23 @@ export async function postOrSyncCatalog(
     );
   }
 
-  // Discord allows up to 10 embeds per message; keep persistent Order + Manage at bottom.
-  await discordFetch(token, `/channels/${shop.catalog_channel_id}/messages`, {
-    method: 'POST',
-    body: JSON.stringify({
-      embeds: embeds.slice(0, 10),
-      components: [buildCatalogActionRow(shop.id)],
-    }),
-  });
+  const anchorCategory = categories[0];
+  const payload = {
+    embeds: embeds.slice(0, 10),
+    components: [buildCatalogActionRow(shop.id)],
+  };
+
+  const messageId = await postOrEditMessage(
+    token,
+    shop.catalog_channel_id,
+    anchorCategory.catalog_message_id,
+    payload,
+  );
+
+  if (messageId !== anchorCategory.catalog_message_id) {
+    await db
+      .prepare('UPDATE categories SET catalog_message_id = ? WHERE guild_id = ? AND id = ?')
+      .bind(messageId, shop.guild_id, anchorCategory.id)
+      .run();
+  }
 }
