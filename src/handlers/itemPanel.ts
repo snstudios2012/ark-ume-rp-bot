@@ -215,7 +215,7 @@ export function buildItemPanelData(draft: ItemDraft) {
           {
             type: ComponentType.BUTTON,
             style: ButtonStyle.SECONDARY,
-            label: 'Remove Entry',
+            label: 'Remove Mat / Fee',
             custom_id: 'sc:ip:remove',
           },
         ],
