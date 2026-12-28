@@ -719,78 +719,37 @@ export async function handleTicketItemSelect(
   const shop = await getShopById(env.DB, guildId, order.shop_id);
   if (!shop) return ephemeralReply('Shop not found.');
 
-  if (picked.startsWith('bundle:')) {
-    const bundleId = picked.slice('bundle:'.length);
-    const [items, bundles] = await Promise.all([
-      listItemsByShop(env.DB, guildId, shop.id, false),
-      listBundlesByShop(env.DB, guildId, shop.id, false),
-    ]);
-    const bundle = bundles.find((b) => b.id === bundleId && b.status === 'available');
-    if (!bundle) return ephemeralReply('Bundle is no longer available.');
-    const linked = await listBundleItems(env.DB, [bundle.id]);
-    const itemsById = new Map(items.map((i) => [i.id, i]));
+  const isBundle = picked.startsWith('bundle:');
+  const refId = isBundle
+    ? picked.slice('bundle:'.length)
+    : picked.startsWith('item:')
+      ? picked.slice('item:'.length)
+      : picked;
+  const kindCode = isBundle ? 'b' : 'i';
 
-    const bundleMats: ResourceMap = {};
-    const summedFees: ResourceMap = {};
-    for (const bi of linked) {
-      const target = itemsById.get(bi.item_id);
-      if (!target || target.status !== 'available') {
-        return ephemeralReply('One or more items in this bundle are unavailable.');
-      }
-      addResourceMaps(bundleMats, parseResourceJson(target.mats_prim_json), bi.qty);
-      addResourceMaps(summedFees, parseResourceJson(target.fees_prim_json), bi.qty);
-    }
-
-    let bundleFees: ResourceMap = summedFees;
-    if (bundle.fee_rule === 'fixed') {
-      bundleFees = parseResourceJson(bundle.fixed_fees_json);
-    } else if (bundle.fee_rule === 'percent_off') {
-      const pct = Math.max(0, Math.min(100, bundle.percent_off ?? 0));
-      const factor = pct >= 100 ? 0 : 1 - pct / 100;
-      const discounted: ResourceMap = {};
-      for (const [k, v] of Object.entries(summedFees)) {
-        discounted[k] = factor === 0 ? 0 : Math.max(1, Math.ceil(v * factor));
-      }
-      bundleFees = discounted;
-    }
-
-    await addOrderItem(env.DB, {
-      order_id: order.id,
-      guild_id: guildId,
-      kind: 'bundle',
-      ref_id: bundle.id,
-      name_snapshot: bundle.name,
-      quality: 'single',
-      qty: 1,
-      mats_snapshot_json: JSON.stringify(bundleMats),
-      fees_snapshot_json: JSON.stringify(bundleFees),
-    });
-
-    await updateOrderFields(env.DB, guildId, order.id, { last_activity_at: nowEpoch() });
-    ctx.waitUntil(refreshOrderCard(env.DISCORD_TOKEN, env.DB, shop, order));
-    return ephemeralReply(`Added bundle **${bundle.name}** to **${order.order_code}**.`);
-  }
-
-  const itemId = picked.startsWith('item:') ? picked.slice('item:'.length) : picked;
-  const items = await listItemsByShop(env.DB, guildId, shop.id, false);
-  const item = items.find((i) => i.id === itemId && i.status === 'available');
-  if (!item) return ephemeralReply('Item is no longer available.');
-
-  await addOrderItem(env.DB, {
-    order_id: order.id,
-    guild_id: guildId,
-    kind: 'item',
-    ref_id: item.id,
-    name_snapshot: item.name,
-    quality: item.quality_mode === 'dual' ? 'prim' : 'single',
-    qty: 1,
-    mats_snapshot_json: item.mats_prim_json,
-    fees_snapshot_json: item.fees_prim_json,
+  return jsonResponse({
+    type: InteractionResponseType.MODAL,
+    data: {
+      custom_id: `sc:tk_modal:add_qty:${order.id}:${kindCode}:${refId}`,
+      title: 'Quantity',
+      components: [
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.TEXT_INPUT,
+              custom_id: 'qty',
+              label: `Quantity (1–${shop.max_qty_per_line})`,
+              style: 1,
+              required: true,
+              value: '1',
+              max_length: 4,
+            },
+          ],
+        },
+      ],
+    },
   });
-
-  await updateOrderFields(env.DB, guildId, order.id, { last_activity_at: nowEpoch() });
-  ctx.waitUntil(refreshOrderCard(env.DISCORD_TOKEN, env.DB, shop, order));
-  return ephemeralReply(`Added **1× ${item.name}** to **${order.order_code}**.`);
 }
 
 export async function handleTicketRemoveSelect(
@@ -834,6 +793,86 @@ export async function handleTicketModal(
   if (!shop) return ephemeralReply('Shop not found.');
 
   const now = nowEpoch();
+
+  if (action === 'add_qty') {
+    if (order.buyer_id !== actorId) return ephemeralReply('Buyer only.');
+    if (order.status !== 'draft') return ephemeralReply('Items can only be edited in `draft` status.');
+    const kindCode = parts[4];
+    const refId = parts[5];
+    const qty = parseInt(getModalValue(interaction, 'qty').trim(), 10);
+    if (!refId || !Number.isFinite(qty) || qty < 1 || qty > shop.max_qty_per_line) {
+      return ephemeralReply(`Please enter a whole number between **1** and **${shop.max_qty_per_line}**.`);
+    }
+
+    if (kindCode === 'b') {
+      const [items, bundles] = await Promise.all([
+        listItemsByShop(env.DB, guildId, shop.id, false),
+        listBundlesByShop(env.DB, guildId, shop.id, false),
+      ]);
+      const bundle = bundles.find((b) => b.id === refId && b.status === 'available');
+      if (!bundle) return ephemeralReply('Bundle is no longer available.');
+      const linked = await listBundleItems(env.DB, [bundle.id]);
+      const itemsById = new Map(items.map((i) => [i.id, i]));
+
+      const bundleMats: ResourceMap = {};
+      const summedFees: ResourceMap = {};
+      for (const bi of linked) {
+        const target = itemsById.get(bi.item_id);
+        if (!target || target.status !== 'available') {
+          return ephemeralReply('One or more items in this bundle are unavailable.');
+        }
+        addResourceMaps(bundleMats, parseResourceJson(target.mats_prim_json), bi.qty);
+        addResourceMaps(summedFees, parseResourceJson(target.fees_prim_json), bi.qty);
+      }
+
+      let bundleFees: ResourceMap = summedFees;
+      if (bundle.fee_rule === 'fixed') {
+        bundleFees = parseResourceJson(bundle.fixed_fees_json);
+      } else if (bundle.fee_rule === 'percent_off') {
+        const pct = Math.max(0, Math.min(100, bundle.percent_off ?? 0));
+        const factor = pct >= 100 ? 0 : 1 - pct / 100;
+        const discounted: ResourceMap = {};
+        for (const [k, v] of Object.entries(summedFees)) {
+          discounted[k] = factor === 0 ? 0 : Math.max(1, Math.ceil(v * factor));
+        }
+        bundleFees = discounted;
+      }
+
+      await addOrderItem(env.DB, {
+        order_id: order.id,
+        guild_id: guildId,
+        kind: 'bundle',
+        ref_id: bundle.id,
+        name_snapshot: bundle.name,
+        quality: 'single',
+        qty,
+        mats_snapshot_json: JSON.stringify(bundleMats),
+        fees_snapshot_json: JSON.stringify(bundleFees),
+      });
+      await updateOrderFields(env.DB, guildId, order.id, { last_activity_at: now });
+      ctx.waitUntil(refreshOrderCard(env.DISCORD_TOKEN, env.DB, shop, order));
+      return ephemeralReply(`Added **${qty}×** bundle **${bundle.name}** to **${order.order_code}**.`);
+    }
+
+    const items = await listItemsByShop(env.DB, guildId, shop.id, false);
+    const item = items.find((i) => i.id === refId && i.status === 'available');
+    if (!item) return ephemeralReply('Item is no longer available.');
+
+    await addOrderItem(env.DB, {
+      order_id: order.id,
+      guild_id: guildId,
+      kind: 'item',
+      ref_id: item.id,
+      name_snapshot: item.name,
+      quality: item.quality_mode === 'dual' ? 'prim' : 'single',
+      qty,
+      mats_snapshot_json: item.mats_prim_json,
+      fees_snapshot_json: item.fees_prim_json,
+    });
+    await updateOrderFields(env.DB, guildId, order.id, { last_activity_at: now });
+    ctx.waitUntil(refreshOrderCard(env.DISCORD_TOKEN, env.DB, shop, order));
+    return ephemeralReply(`Added **${qty}× ${item.name}** to **${order.order_code}**.`);
+  }
 
   if (action === 'ign') {
     const ign = getModalValue(interaction, 'ign').trim();
