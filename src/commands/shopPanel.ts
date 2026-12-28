@@ -286,6 +286,12 @@ export function buildShopPanelData(draft: ShopDraft) {
           },
           {
             type: ComponentType.BUTTON,
+            style: ButtonStyle.SECONDARY,
+            label: 'Stack Mode',
+            custom_id: 'sc:sp:pick_stack_open',
+          },
+          {
+            type: ComponentType.BUTTON,
             style: ButtonStyle.SUCCESS,
             label: isCreate ? 'Save & Create' : 'Save Changes',
             custom_id: saveId,
@@ -478,6 +484,53 @@ export async function handleShopPanelComponent(
     });
   }
 
+  if (action === 'pick_stack_open') {
+    const panel = buildShopPanelData(draft);
+    const saveRow = panel.components[panel.components.length - 1];
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: {
+        ...panel,
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: 3,
+                custom_id: 'sc:sp:stack',
+                placeholder: `Stack Mode: ${draft.defaultStackMode}`,
+                options: [
+                  {
+                    label: 'Highest Only',
+                    value: 'highest_only',
+                    description: 'Largest single discount wins',
+                  },
+                  {
+                    label: 'Multiplicative',
+                    value: 'multiplicative',
+                    description: 'Discounts apply one after another',
+                  },
+                ],
+              },
+            ],
+          },
+          saveRow,
+        ],
+      },
+    });
+  }
+
+  if (action === 'stack') {
+    const val = interaction.data?.values?.[0];
+    if (val === 'highest_only' || val === 'multiplicative') {
+      draft.defaultStackMode = val;
+    }
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: buildShopPanelData(draft),
+    });
+  }
+
   if (action === 'modal_basic') {
     return jsonResponse({
       type: InteractionResponseType.MODAL,
@@ -510,19 +563,6 @@ export async function handleShopPanelComponent(
                 required: true,
                 value: draft.prefix,
                 max_length: 12,
-              },
-            ],
-          },
-          {
-            type: ComponentType.ACTION_ROW,
-            components: [
-              {
-                type: ComponentType.TEXT_INPUT,
-                custom_id: 'stack_mode',
-                label: 'Stack Mode (highest_only or multiplicative)',
-                style: 1,
-                required: false,
-                value: draft.defaultStackMode,
               },
             ],
           },
@@ -765,8 +805,6 @@ export async function handleShopPanelModal(
   if (action === 'basic') {
     draft.name = getModalValue(interaction, 'name').trim();
     draft.prefix = getModalValue(interaction, 'prefix').trim().toUpperCase();
-    const stackRaw = getModalValue(interaction, 'stack_mode').trim().toLowerCase();
-    draft.defaultStackMode = stackRaw === 'multiplicative' ? 'multiplicative' : 'highest_only';
   } else if (action === 'limits') {
     const parsePos = (raw: string, fallback: number) => {
       const n = parseInt(raw.trim(), 10);
