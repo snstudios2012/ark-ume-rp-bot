@@ -1,0 +1,43 @@
+# Supply Crate V1 — Progress Log
+
+Last updated: 2026-12-28
+
+## Completed
+
+### Milestone 1 — Foundation
+- Archived old RP bot on branch `archive/rp-bot-v1` and tag `rp-bot-v1`; kept Worker name (`ark-rp-bot`), D1 binding (`DB` / `ark-rp-db`), and secrets intact.
+- Normalized multi-server D1 schema: `migrations/0001_init.sql` (`guild_settings`, `shops`, `categories`, `items`, `bundles`, `bundle_items`, `events`, `order_counters`, `orders`, `order_items`).
+- Added hourly cron trigger (`0 * * * *`) in `wrangler.toml`.
+- Built Worker skeleton (`src/index.ts`, `src/config.ts`, `src/discord/verify.ts`, `src/discord/types.ts`, `src/discord/api.ts`, `src/db/guildSettings.ts`).
+- Added pluggable strategy interfaces: `src/payments/index.ts` (`in_game_fee`), `src/delivery/index.ts` (`ticket_channel`).
+- Added `#bot-assets` upload probe + CDN query-param stripper + `link_fallback` resolver (`src/services/assets.ts`).
+- Added `/setup` command (`src/commands/setup.ts`) and slash command registration script (`scripts/register-command.ts`).
+
+### Milestone 2 — Catalog, Pricing & Shop Setup
+- Pure resource parser (`src/services/resources.ts`) and pricing engine (`src/services/pricing.ts`) with `highest_only` / `multiplicative` stacking, `Math.ceil` + min `1`, `100%` waive → `0`, mixed-quality bundle exclusion, and deterministic `pricingHash` guard.
+- Unit tests (`tests/pricing.test.ts`): **6/6 passing**.
+- Guild-scoped D1 repositories (`src/db/shops.ts`, `src/db/catalog.ts`, `src/db/events.ts`) and auth guards (`src/discord/permissions.ts`).
+- Theme-clean catalog UI (`src/ui/catalog.ts`) with persistent `Order` + `Manage` buttons and sync service (`src/services/catalogSync.ts`).
+- `/shop create` + `/shop config` (`src/commands/shop.ts`) — supports **both** picking existing channels or auto-creating missing `#catalog`, Orders category, and `#shop-logs`.
+- `Manage` menu (`src/handlers/manage.ts`) with `Add Category`, `Add Item` (separate **Materials** and **Fees** fields), and `Sync`.
+- Cleaned old RP bot tests from `tests/`.
+
+### Milestone 3 — Ticket Workflow & Order State Machine
+- Guild-scoped D1 orders repository (`src/db/orders.ts`) with atomic per-`(guild_id, shop_id)` order counter (`order_counters` → `<PREFIX>-001`).
+- Live Order Card UI (`src/ui/orderCard.ts`) with status-gated buttons.
+- Ticket workflow handlers (`src/handlers/tickets.ts`): `Order` tap guard, `max_open_tickets_per_buyer`, private ticket channel creation (deny `@everyone`, allow buyer, Shop Owner role/user, bot) + pinned Order Card, `IGN & Vault` modal, `Add Items` select, `Place Order` with `preview_pricing_hash` guard & snapshot freeze, `Materials Submitted`, `Claim`, `Materials Missing`, `Order Ready`, `Allow Edit / Add More`, `Collected`, `Complete (24h Override)` time-left guard, `Order Complete`, `Cancel Order` (locked during `draft` until reminder or edit unlock), and `Admin Close` (required reason).
+- Wired into `src/index.ts`.
+
+### Milestone 4 — Cron, Transcripts & Ops
+- Added manual `.github/workflows/register-commands.yml` workflow reusing existing repo secrets (`DISCORD_APPLICATION_ID`, `DISCORD_BOT_TOKEN`).
+- Updated `scripts/register-command.ts` to accept both `DISCORD_TOKEN` and `DISCORD_BOT_TOKEN`.
+- Added upload-before-delete `.txt` transcript archive (`src/services/transcript.ts`) wired into `override`, `complete`, `cancel`, and `admin_close` in `src/handlers/tickets.ts`.
+- Added hourly cron idle draft reminders (`src/services/cron.ts`) wired into `src/index.ts`.
+- Added concise `README.md` with setup, deployment, and command registration instructions.
+
+## Remaining
+
+### Milestone 2 (Polish)
+- Full `Edit`, `Clone`, `Bundle`, and `Events` interactive CRUD modals/selects inside `Manage`.
+- Category picker when a shop has >1 category during `Add Item`.
+- Optional image upload / `link_fallback` step during `Add Item` / `Edit`.

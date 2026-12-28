@@ -1,0 +1,187 @@
+import type { Env } from '../config';
+import {
+  createShop,
+  getShopByPrefix,
+  updateShopConfig,
+} from '../db/shops';
+import { createGuildChannel } from '../discord/api';
+import { isServerAdmin } from '../discord/permissions';
+import {
+  type DiscordCommandOption,
+  type DiscordInteraction,
+  ephemeralReply,
+} from '../discord/types';
+import { postOrSyncCatalog } from '../services/catalogSync';
+import type { StackMode } from '../services/pricing';
+
+function getOption(options: DiscordCommandOption[] | undefined, name: string) {
+  return options?.find((o) => o.name === name)?.value;
+}
+
+export async function handleShopCommand(
+  interaction: DiscordInteraction,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const guildId = interaction.guild_id;
+  if (!guildId) {
+    return ephemeralReply('This command can only be used inside a server.');
+  }
+  if (!isServerAdmin(interaction)) {
+    return ephemeralReply('Admins or Server Managers only.');
+  }
+
+  const sub = interaction.data?.options?.[0];
+  if (!sub) {
+    return ephemeralReply('Please specify `/shop create` or `/shop config`.');
+  }
+
+  const opts = sub.options;
+
+  if (sub.name === 'create') {
+    const name = String(getOption(opts, 'name') ?? '').trim();
+    const prefix = String(getOption(opts, 'prefix') ?? '').trim().toUpperCase();
+    const ownerId = String(getOption(opts, 'owner') ?? '').trim();
+    let catalogChannelId = String(getOption(opts, 'catalog_channel') ?? '').trim();
+    let ordersCategoryId = String(getOption(opts, 'orders_category') ?? '').trim();
+    let logsChannelId = String(getOption(opts, 'logs_channel') ?? '').trim();
+
+    if (!name || !prefix || !ownerId) {
+      return ephemeralReply('Missing required options: `name`, `prefix`, and `owner`.');
+    }
+
+    const existing = await getShopByPrefix(env.DB, guildId, prefix);
+    if (existing) {
+      return ephemeralReply(`A shop with prefix \`${prefix}\` already exists in this server.`);
+    }
+
+    const slug = prefix.toLowerCase().replace(/[^a-z0-9-]/g, '');
+    const createdNotes: string[] = [];
+
+    try {
+      if (!ordersCategoryId) {
+        const cat = await createGuildChannel(env.DISCORD_TOKEN, guildId, {
+          name: `${name} Orders`,
+          type: 4,
+        });
+        ordersCategoryId = cat.id;
+        createdNotes.push(`category **${cat.name}**`);
+      }
+      if (!catalogChannelId) {
+        const ch = await createGuildChannel(env.DISCORD_TOKEN, guildId, {
+          name: `${slug}-catalog`,
+          type: 0,
+          parent_id: ordersCategoryId,
+        });
+        catalogChannelId = ch.id;
+        createdNotes.push(`<#${ch.id}>`);
+      }
+      if (!logsChannelId) {
+        const VIEW_CHANNEL = String(1n << 10n);
+        const ch = await createGuildChannel(env.DISCORD_TOKEN, guildId, {
+          name: `${slug}-logs`,
+          type: 0,
+          parent_id: ordersCategoryId,
+          permission_overwrites: [
+            { id: guildId, type: 0, deny: VIEW_CHANNEL }, // @everyone denied
+          ],
+        });
+        logsChannelId = ch.id;
+        createdNotes.push(`<#${ch.id}>`);
+      }
+    } catch {
+      return ephemeralReply(
+        'Could not auto-create one or more shop channels. Ensure the bot has **Manage Channels** permission, or pick existing channels manually.',
+      );
+    }
+
+    const resolvedRoles = (interaction.data as { resolved?: { roles?: Record<string, unknown> } })?.resolved?.roles;
+    const ownerType: 'role' | 'player' =
+      resolvedRoles && ownerId in resolvedRoles ? 'role' : 'player';
+
+    const defaultStackModeRaw = getOption(opts, 'default_stack_mode');
+    const defaultStackMode: StackMode =
+      defaultStackModeRaw === 'multiplicative' ? 'multiplicative' : 'highest_only';
+
+    const shop = await createShop(env.DB, {
+      id: crypto.randomUUID(),
+      guildId,
+      name,
+      orderPrefix: prefix,
+      ownerType,
+      ownerId,
+      catalogChannelId,
+      ordersCategoryId,
+      logsChannelId,
+      defaultStackMode,
+      maxOpenTicketsPerBuyer: typeof getOption(opts, 'max_open_tickets') === 'number'
+        ? (getOption(opts, 'max_open_tickets') as number)
+        : undefined,
+      maxLinesPerTicket: typeof getOption(opts, 'max_lines') === 'number'
+        ? (getOption(opts, 'max_lines') as number)
+        : undefined,
+      maxQtyPerLine: typeof getOption(opts, 'max_qty_per_line') === 'number'
+        ? (getOption(opts, 'max_qty_per_line') as number)
+        : undefined,
+      overrideWaitHours: typeof getOption(opts, 'override_wait_hours') === 'number'
+        ? (getOption(opts, 'override_wait_hours') as number)
+        : undefined,
+      draftReminderHours: typeof getOption(opts, 'draft_reminder_hours') === 'number'
+        ? (getOption(opts, 'draft_reminder_hours') as number)
+        : undefined,
+    });
+
+    ctx.waitUntil(
+      postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch((err) => {
+        console.error('Failed to post initial #catalog card:', err);
+      }),
+    );
+
+    const autoCreatedSuffix =
+      createdNotes.length > 0 ? `\nAuto-created: ${createdNotes.join(', ')}.` : '';
+    return ephemeralReply(
+      `Created shop **${shop.name}** (\`${shop.order_prefix}\`). Posting empty catalog card to <#${shop.catalog_channel_id}>.${autoCreatedSuffix}`,
+    );
+  }
+
+  if (sub.name === 'config') {
+    const prefix = String(getOption(opts, 'prefix') ?? '').trim().toUpperCase();
+    const shop = await getShopByPrefix(env.DB, guildId, prefix);
+    if (!shop) {
+      return ephemeralReply(`No shop found with prefix \`${prefix}\` in this server.`);
+    }
+
+    const patch: Parameters<typeof updateShopConfig>[3] = {};
+    const ownerVal = getOption(opts, 'owner');
+    if (typeof ownerVal === 'string' && ownerVal) {
+      const resolvedRoles = (interaction.data as { resolved?: { roles?: Record<string, unknown> } })?.resolved?.roles;
+      patch.ownerType = resolvedRoles && ownerVal in resolvedRoles ? 'role' : 'player';
+      patch.ownerId = ownerVal;
+    }
+    const catalogVal = getOption(opts, 'catalog_channel');
+    if (typeof catalogVal === 'string') patch.catalogChannelId = catalogVal;
+    const categoryVal = getOption(opts, 'orders_category');
+    if (typeof categoryVal === 'string') patch.ordersCategoryId = categoryVal;
+    const logsVal = getOption(opts, 'logs_channel');
+    if (typeof logsVal === 'string') patch.logsChannelId = logsVal;
+    const stackVal = getOption(opts, 'default_stack_mode');
+    if (stackVal === 'highest_only' || stackVal === 'multiplicative') {
+      patch.defaultStackMode = stackVal;
+    }
+    const maxTickets = getOption(opts, 'max_open_tickets');
+    if (typeof maxTickets === 'number') patch.maxOpenTicketsPerBuyer = maxTickets;
+    const maxLines = getOption(opts, 'max_lines');
+    if (typeof maxLines === 'number') patch.maxLinesPerTicket = maxLines;
+    const maxQty = getOption(opts, 'max_qty_per_line');
+    if (typeof maxQty === 'number') patch.maxQtyPerLine = maxQty;
+    const overrideWait = getOption(opts, 'override_wait_hours');
+    if (typeof overrideWait === 'number') patch.overrideWaitHours = overrideWait;
+    const draftReminder = getOption(opts, 'draft_reminder_hours');
+    if (typeof draftReminder === 'number') patch.draftReminderHours = draftReminder;
+
+    await updateShopConfig(env.DB, guildId, shop.id, patch);
+    return ephemeralReply(`Updated configuration for **${shop.name}** (\`${shop.order_prefix}\`).`);
+  }
+
+  return ephemeralReply(`Unknown \`/shop\` subcommand: \`${sub.name}\`.`);
+}

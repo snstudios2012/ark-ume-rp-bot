@@ -7,3 +7,6 @@ binding = "DB"
 database_name = "ark-rp-db"
 database_id = "5b25a8f4-45f1-45b7-8dfc-43f337ca2480"
 migrations_dir = "migrations"
+
+[triggers]
+crons = ["0 * * * *"]

@@ -1,49 +1,268 @@
-const applicationId = process.env.DISCORD_APPLICATION_ID;
-const botToken = process.env.DISCORD_BOT_TOKEN;
-const guildId = process.env.DISCORD_GUILD_ID;
+/**
+ * Registers Supply Crate V1 slash commands (server-only: contexts=[0], integration_types=[0]).
+ *
+ * Usage:
+ *   DISCORD_APPLICATION_ID=... DISCORD_TOKEN=... npx tsx scripts/register-command.ts
+ *   DISCORD_APPLICATION_ID=... DISCORD_TOKEN=... DISCORD_GUILD_ID=... npx tsx scripts/register-command.ts
+ *   (or pass --guild <GUILD_ID>)
+ */
 
-if (!applicationId || !botToken) {
-  console.error(
-    'Missing required environment variables: DISCORD_APPLICATION_ID and DISCORD_BOT_TOKEN'
-  );
-  process.exit(1);
-}
+const CHANNEL_TEXT = 0;
+const CHANNEL_CATEGORY = 4;
 
-const url = guildId
-  ? `https://discord.com/api/v10/applications/${applicationId}/guilds/${guildId}/commands`
-  : `https://discord.com/api/v10/applications/${applicationId}/commands`;
+const OPTION_TYPE = {
+  SUB_COMMAND: 1,
+  STRING: 3,
+  INTEGER: 4,
+  CHANNEL: 7,
+  MENTIONABLE: 9,
+} as const;
+
+const ADMIN_DEFAULT_MEMBER_PERMISSIONS = String(1 << 5); // MANAGE_GUILD
 
 const commands = [
   {
-    name: 'ark',
-    description: 'Open your ARK: UME RP Survivor Dashboard',
-    type: 1,
+    name: 'setup',
+    description: 'Configure Supply Crate server settings (private #bot-assets channel).',
+    contexts: [0],
+    integration_types: [0],
+    default_member_permissions: ADMIN_DEFAULT_MEMBER_PERMISSIONS,
+    options: [
+      {
+        name: 'assets_channel',
+        description: 'Private channel used to store optional catalog images.',
+        type: OPTION_TYPE.CHANNEL,
+        required: true,
+        channel_types: [CHANNEL_TEXT],
+      },
+    ],
+  },
+  {
+    name: 'shop',
+    description: 'Create or configure a Supply Crate shop in this server.',
+    contexts: [0],
+    integration_types: [0],
+    default_member_permissions: ADMIN_DEFAULT_MEMBER_PERMISSIONS,
+    options: [
+      {
+        name: 'create',
+        description: 'Create a new shop and post its empty #catalog card.',
+        type: OPTION_TYPE.SUB_COMMAND,
+        options: [
+          {
+            name: 'name',
+            description: 'Display name of the shop.',
+            type: OPTION_TYPE.STRING,
+            required: true,
+          },
+          {
+            name: 'prefix',
+            description: 'Order ID prefix (unique per server, e.g. SHP).',
+            type: OPTION_TYPE.STRING,
+            required: true,
+          },
+          {
+            name: 'owner',
+            description: 'Shop Owner role or user.',
+            type: OPTION_TYPE.MENTIONABLE,
+            required: true,
+          },
+          {
+            name: 'catalog_channel',
+            description: 'Public #catalog channel (leave empty to auto-create).',
+            type: OPTION_TYPE.CHANNEL,
+            required: false,
+            channel_types: [CHANNEL_TEXT],
+          },
+          {
+            name: 'orders_category',
+            description: 'Category for ticket channels (leave empty to auto-create).',
+            type: OPTION_TYPE.CHANNEL,
+            required: false,
+            channel_types: [CHANNEL_CATEGORY],
+          },
+          {
+            name: 'logs_channel',
+            description: 'Private #shop-logs channel (leave empty to auto-create).',
+            type: OPTION_TYPE.CHANNEL,
+            required: false,
+            channel_types: [CHANNEL_TEXT],
+          },
+          {
+            name: 'default_stack_mode',
+            description: 'Tie-breaker discount stacking mode.',
+            type: OPTION_TYPE.STRING,
+            required: false,
+            choices: [
+              { name: 'Highest Only (default)', value: 'highest_only' },
+              { name: 'Multiplicative', value: 'multiplicative' },
+            ],
+          },
+          {
+            name: 'max_open_tickets',
+            description: 'Max open tickets per buyer for this shop (default: 1).',
+            type: OPTION_TYPE.INTEGER,
+            required: false,
+            min_value: 1,
+          },
+          {
+            name: 'max_lines',
+            description: 'Max line items per ticket (default: 10).',
+            type: OPTION_TYPE.INTEGER,
+            required: false,
+            min_value: 1,
+          },
+          {
+            name: 'max_qty_per_line',
+            description: 'Max quantity per line item (default: 10).',
+            type: OPTION_TYPE.INTEGER,
+            required: false,
+            min_value: 1,
+          },
+          {
+            name: 'override_wait_hours',
+            description: 'Hours before Shop Owner 24h override unlocks (default: 24).',
+            type: OPTION_TYPE.INTEGER,
+            required: false,
+            min_value: 1,
+          },
+          {
+            name: 'draft_reminder_hours',
+            description: 'Hours before idle draft reminder pings buyer (default: 12).',
+            type: OPTION_TYPE.INTEGER,
+            required: false,
+            min_value: 1,
+          },
+        ],
+      },
+      {
+        name: 'config',
+        description: 'Update settings for an existing shop.',
+        type: OPTION_TYPE.SUB_COMMAND,
+        options: [
+          {
+            name: 'prefix',
+            description: 'Order prefix of the shop to configure.',
+            type: OPTION_TYPE.STRING,
+            required: true,
+          },
+          {
+            name: 'owner',
+            description: 'New Shop Owner role or user.',
+            type: OPTION_TYPE.MENTIONABLE,
+            required: false,
+          },
+          {
+            name: 'catalog_channel',
+            description: 'New #catalog channel.',
+            type: OPTION_TYPE.CHANNEL,
+            required: false,
+            channel_types: [CHANNEL_TEXT],
+          },
+          {
+            name: 'orders_category',
+            description: 'New Orders category.',
+            type: OPTION_TYPE.CHANNEL,
+            required: false,
+            channel_types: [CHANNEL_CATEGORY],
+          },
+          {
+            name: 'logs_channel',
+            description: 'New #shop-logs channel.',
+            type: OPTION_TYPE.CHANNEL,
+            required: false,
+            channel_types: [CHANNEL_TEXT],
+          },
+          {
+            name: 'default_stack_mode',
+            description: 'Tie-breaker discount stacking mode.',
+            type: OPTION_TYPE.STRING,
+            required: false,
+            choices: [
+              { name: 'Highest Only', value: 'highest_only' },
+              { name: 'Multiplicative', value: 'multiplicative' },
+            ],
+          },
+          {
+            name: 'max_open_tickets',
+            description: 'Max open tickets per buyer.',
+            type: OPTION_TYPE.INTEGER,
+            required: false,
+            min_value: 1,
+          },
+          {
+            name: 'max_lines',
+            description: 'Max line items per ticket.',
+            type: OPTION_TYPE.INTEGER,
+            required: false,
+            min_value: 1,
+          },
+          {
+            name: 'max_qty_per_line',
+            description: 'Max quantity per line item.',
+            type: OPTION_TYPE.INTEGER,
+            required: false,
+            min_value: 1,
+          },
+          {
+            name: 'override_wait_hours',
+            description: 'Hours before Shop Owner override unlocks.',
+            type: OPTION_TYPE.INTEGER,
+            required: false,
+            min_value: 1,
+          },
+          {
+            name: 'draft_reminder_hours',
+            description: 'Hours before idle draft reminder pings buyer.',
+            type: OPTION_TYPE.INTEGER,
+            required: false,
+            min_value: 1,
+          },
+        ],
+      },
+    ],
   },
 ];
 
-async function registerCommands(): Promise<void> {
-  const response = await fetch(url, {
+async function main() {
+  const appId = process.env.DISCORD_APPLICATION_ID;
+  const token = process.env.DISCORD_TOKEN ?? process.env.DISCORD_BOT_TOKEN;
+  if (!appId || !token) {
+    console.error('Missing DISCORD_APPLICATION_ID or DISCORD_TOKEN / DISCORD_BOT_TOKEN environment variables.');
+    process.exit(1);
+  }
+
+  const guildFlagIdx = process.argv.indexOf('--guild');
+  const guildId =
+    (guildFlagIdx !== -1 ? process.argv[guildFlagIdx + 1] : undefined) ||
+    process.env.DISCORD_GUILD_ID;
+
+  const endpoint = guildId
+    ? `https://discord.com/api/v10/applications/${appId}/guilds/${guildId}/commands`
+    : `https://discord.com/api/v10/applications/${appId}/commands`;
+
+  console.log(
+    `Registering ${commands.length} command(s) ${guildId ? `to guild ${guildId}` : 'globally'}...`,
+  );
+
+  const res = await fetch(endpoint, {
     method: 'PUT',
     headers: {
-      Authorization: `Bot ${botToken}`,
+      Authorization: `Bot ${token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(commands),
   });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error(
-      `Failed to register commands (${response.status}): ${errorText}`
-    );
+  if (!res.ok) {
+    console.error(`Failed (${res.status}): ${await res.text()}`);
     process.exit(1);
   }
 
-  const data = await response.json();
-  console.log(
-    `Successfully registered /ark command (${guildId ? `guild ${guildId}` : 'global'}):`,
-    JSON.stringify(data, null, 2)
-  );
+  console.log('Successfully registered Supply Crate V1 commands.');
 }
 
-registerCommands();
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
