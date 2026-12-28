@@ -60,4 +60,5 @@ None — **Supply Crate V1** core is complete and deployed green (`52292909241`)
 ## Future Additions (Saved for V2+)
 - **Custom `quality_label` column on `items`:** Save the owner-entered quality name (1-column D1 migration) and show it next to the item name in `#catalog` (hide when blank).
 - **Predefined quality presets:** Reusable quality lists defined per shop by the Shop Owner.
+- **Server-managed currencies + per-shop toggle:** Admins define official server currencies once in `/setup` (dropdown for fees, prevents typo splits like `Talon` vs `Talons`), with an optional per-shop *Allow custom currencies?* toggle.
 - **`#showcase` channel:** Full-size image cards with **`Order`** + **`View Catalog`** buttons for visual/screenshot-heavy shop types.

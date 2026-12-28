@@ -550,8 +550,22 @@ export async function handleTicketAction(
       return ephemeralReply(`Override unlocks in **${hours}h ${mins}m**.`);
     }
     const now = nowEpoch();
-    const updated: OrderRow = { ...order, status: 'completed', closed_at: now, closed_by_id: actorId, close_type: 'owner_override' };
-    await updateOrderFields(env.DB, guildId, order.id, { status: 'completed', closed_at: now, closed_by_id: actorId, close_type: 'owner_override' });
+    const reason = 'Completed via Shop Owner override after pickup wait.';
+    const updated: OrderRow = {
+      ...order,
+      status: 'completed',
+      closed_at: now,
+      closed_by_id: actorId,
+      close_type: 'owner_override',
+      close_reason: reason,
+    };
+    await updateOrderFields(env.DB, guildId, order.id, {
+      status: 'completed',
+      closed_at: now,
+      closed_by_id: actorId,
+      close_type: 'owner_override',
+      close_reason: reason,
+    });
     ctx.waitUntil(
       refreshOrderCard(env.DISCORD_TOKEN, env.DB, shop, updated).then(() =>
         archiveAndCloseTicketChannel(env.DISCORD_TOKEN, env.DB, shop, updated),
@@ -564,8 +578,22 @@ export async function handleTicketAction(
     if (!isBuyer && !isOwner) return ephemeralReply('Buyer or Shop Owner only.');
     if (order.status !== 'collected') return ephemeralReply('Order must be marked **Collected** first.');
     const now = nowEpoch();
-    const updated: OrderRow = { ...order, status: 'completed', closed_at: now, closed_by_id: actorId, close_type: 'buyer_confirmed' };
-    await updateOrderFields(env.DB, guildId, order.id, { status: 'completed', closed_at: now, closed_by_id: actorId, close_type: 'buyer_confirmed' });
+    const reason = 'Completed and confirmed by buyer.';
+    const updated: OrderRow = {
+      ...order,
+      status: 'completed',
+      closed_at: now,
+      closed_by_id: actorId,
+      close_type: 'buyer_confirmed',
+      close_reason: reason,
+    };
+    await updateOrderFields(env.DB, guildId, order.id, {
+      status: 'completed',
+      closed_at: now,
+      closed_by_id: actorId,
+      close_type: 'buyer_confirmed',
+      close_reason: reason,
+    });
     ctx.waitUntil(
       refreshOrderCard(env.DISCORD_TOKEN, env.DB, shop, updated).then(() =>
         archiveAndCloseTicketChannel(env.DISCORD_TOKEN, env.DB, shop, updated),
