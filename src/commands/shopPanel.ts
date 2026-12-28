@@ -197,11 +197,6 @@ export function buildShopPanelData(draft: ShopDraft) {
       inline: true,
     },
     {
-      name: 'Assets Channel',
-      value: draft.assetsChannelId ? `<#${draft.assetsChannelId}>` : '_Server default_',
-      inline: true,
-    },
-    {
       name: 'Stack Mode',
       value: `\`${draft.defaultStackMode}\``,
       inline: true,
@@ -288,12 +283,6 @@ export function buildShopPanelData(draft: ShopDraft) {
             style: ButtonStyle.SECONDARY,
             label: 'Limits & Banner',
             custom_id: 'sc:sp:modal_limits',
-          },
-          {
-            type: ComponentType.BUTTON,
-            style: ButtonStyle.SECONDARY,
-            label: 'Assets Channel',
-            custom_id: 'sc:sp:pick_assets_open',
           },
           {
             type: ComponentType.BUTTON,
