@@ -379,4 +379,49 @@ export async function deleteBundleIfUnused(
   return { ok: true };
 }
 
+export async function getBundleById(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+  bundleId: string,
+): Promise<BundleRow | null> {
+  return db
+    .prepare('SELECT * FROM bundles WHERE guild_id = ? AND shop_id = ? AND id = ?')
+    .bind(guildId, shopId, bundleId)
+    .first<BundleRow>();
+}
+
+export async function updateBundle(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+  bundleId: string,
+  patch: {
+    name: string;
+    status: CatalogStatus;
+    fee_rule: FeeRule;
+    percent_off: number | null;
+    fixed_fees_json: string | null;
+  },
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE bundles
+       SET name = ?, status = ?, fee_rule = ?, percent_off = ?, fixed_fees_json = ?, updated_at = ?
+       WHERE guild_id = ? AND shop_id = ? AND id = ?`,
+    )
+    .bind(
+      patch.name,
+      patch.status,
+      patch.fee_rule,
+      patch.percent_off,
+      patch.fixed_fees_json,
+      nowEpoch(),
+      guildId,
+      shopId,
+      bundleId,
+    )
+    .run();
+}
+
 

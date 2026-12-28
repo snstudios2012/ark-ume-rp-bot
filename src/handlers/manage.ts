@@ -7,6 +7,7 @@ import {
   deleteBundleIfUnused,
   deleteItemIfUnused,
   type FeeRule,
+  getBundleById,
   getItemById,
   listBundlesByShop,
   listCategories,
@@ -14,6 +15,7 @@ import {
   type QualityMode,
   setItemImage,
   slugifyKey,
+  updateBundle,
   updateItem,
 } from '../db/catalog';
 import { createEvent, listShopEvents, toggleEventActive } from '../db/events';
@@ -238,12 +240,27 @@ export async function handleManageComponent(
   }
 
   if (action === 'edit_item') {
-    const items = await listItemsByShop(env.DB, guildId, shop.id, true);
-    if (items.length === 0) return ephemeralReply('No items found to edit.');
+    const [items, bundles] = await Promise.all([
+      listItemsByShop(env.DB, guildId, shop.id, true),
+      listBundlesByShop(env.DB, guildId, shop.id, true),
+    ]);
+    const options: Array<{ label: string; value: string; description: string }> = [
+      ...items.map((i) => ({
+        label: i.name.slice(0, 100),
+        value: `item:${i.id}`,
+        description: `Item • ${i.status}`,
+      })),
+      ...bundles.map((b) => ({
+        label: `📦 ${b.name}`.slice(0, 100),
+        value: `bundle:${b.id}`,
+        description: `Bundle • ${b.status}`,
+      })),
+    ];
+    if (options.length === 0) return ephemeralReply('No items or bundles found to edit.');
     return jsonResponse({
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
       data: {
-        content: 'Select an item to edit:',
+        content: 'Select an item or bundle to edit:',
         flags: 1 << 6,
         components: [
           {
@@ -252,12 +269,8 @@ export async function handleManageComponent(
               {
                 type: 3,
                 custom_id: `sc:mgr:edit_item_pick:${shop.id}`,
-                placeholder: 'Choose item...',
-                options: items.slice(0, 25).map((i) => ({
-                  label: i.name.slice(0, 100),
-                  value: i.id,
-                  description: i.status,
-                })),
+                placeholder: 'Choose item or bundle...',
+                options: options.slice(0, 25),
               },
             ],
           },
@@ -267,8 +280,79 @@ export async function handleManageComponent(
   }
 
   if (action === 'edit_item_pick') {
-    const itemId = interaction.data?.values?.[0];
-    if (!itemId) return ephemeralReply('No item selected.');
+    const picked = interaction.data?.values?.[0];
+    if (!picked) return ephemeralReply('Nothing selected.');
+    if (picked.startsWith('bundle:')) {
+      const bundleId = picked.slice('bundle:'.length);
+      const bundle = await getBundleById(env.DB, guildId, shop.id, bundleId);
+      if (!bundle) return ephemeralReply('Bundle not found.');
+      const components: Array<{ type: number; components: unknown[] }> = [
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.TEXT_INPUT,
+              custom_id: 'name',
+              label: 'Bundle Name',
+              style: 1,
+              required: true,
+              value: bundle.name,
+            },
+          ],
+        },
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.TEXT_INPUT,
+              custom_id: 'status',
+              label: 'Status (available/out_of_stock/discontinued)',
+              style: 1,
+              required: false,
+              value: bundle.status,
+            },
+          ],
+        },
+      ];
+      if (bundle.fee_rule === 'percent_off') {
+        components.push({
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.TEXT_INPUT,
+              custom_id: 'percent_off',
+              label: '% Off Fees',
+              style: 1,
+              required: true,
+              value: bundle.percent_off !== null ? String(bundle.percent_off) : '',
+            },
+          ],
+        });
+      } else if (bundle.fee_rule === 'fixed') {
+        components.push({
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.TEXT_INPUT,
+              custom_id: 'fixed_fees',
+              label: 'Fixed Fees (one per line)',
+              style: 2,
+              required: true,
+              value: resourceMapToText(bundle.fixed_fees_json),
+            },
+          ],
+        });
+      }
+      return jsonResponse({
+        type: InteractionResponseType.MODAL,
+        data: {
+          custom_id: `sc:modal:edit_bundle:${shop.id}:${bundle.id}`,
+          title: `Edit ${bundle.name}`.slice(0, 45),
+          components,
+        },
+      });
+    }
+    const itemId = picked.startsWith('item:') ? picked.slice('item:'.length) : picked;
     const item = await getItemById(env.DB, guildId, shop.id, itemId);
     if (!item) return ephemeralReply('Item not found.');
     return openEditItemPanel(item);
@@ -981,6 +1065,39 @@ export async function handleManageModal(
     );
     ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
     return ephemeralReply('Image saved to item and catalog synced.');
+  }
+
+  if (modalAction === 'edit_bundle' && targetId) {
+    const bundle = await getBundleById(env.DB, guildId, shop.id, targetId);
+    if (!bundle) return ephemeralReply('Bundle not found.');
+    const name = getModalValue(interaction, 'name').trim();
+    if (!name) return ephemeralReply('Bundle name cannot be empty.');
+    const statusRaw = getModalValue(interaction, 'status').trim().toLowerCase();
+    const status: CatalogStatus =
+      statusRaw === 'out_of_stock' || statusRaw === 'discontinued' ? statusRaw : 'available';
+
+    let percentOff = bundle.percent_off;
+    let fixedFeesJson = bundle.fixed_fees_json;
+    if (bundle.fee_rule === 'percent_off') {
+      const pct = parseFloat(getModalValue(interaction, 'percent_off'));
+      if (Number.isFinite(pct)) percentOff = Math.max(0, Math.min(100, pct));
+    } else if (bundle.fee_rule === 'fixed') {
+      const parsed = parseResourceList(getModalValue(interaction, 'fixed_fees'));
+      if (Object.keys(parsed).length === 0) {
+        return ephemeralReply('Please enter at least one fixed fee (name and quantity).');
+      }
+      fixedFeesJson = JSON.stringify(parsed);
+    }
+
+    await updateBundle(env.DB, guildId, shop.id, bundle.id, {
+      name,
+      status,
+      fee_rule: bundle.fee_rule,
+      percent_off: percentOff,
+      fixed_fees_json: fixedFeesJson,
+    });
+    ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
+    return ephemeralReply(`Updated bundle **${name}** and synced <#${shop.catalog_channel_id}>.`);
   }
 
   return ephemeralReply('Unknown Manage modal submission.');
