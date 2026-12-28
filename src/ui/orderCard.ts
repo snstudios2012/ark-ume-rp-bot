@@ -117,6 +117,12 @@ function buildOrderButtons(order: OrderRow) {
         {
           type: ComponentType.BUTTON,
           style: ButtonStyle.SECONDARY,
+          label: 'Remove Item',
+          custom_id: `sc:tk:remove_item:${id}`,
+        },
+        {
+          type: ComponentType.BUTTON,
+          style: ButtonStyle.SECONDARY,
           label: 'IGN & Vault',
           custom_id: `sc:tk:ign:${id}`,
         },
@@ -126,6 +132,11 @@ function buildOrderButtons(order: OrderRow) {
           label: 'Place Order',
           custom_id: `sc:tk:place:${id}`,
         },
+      ],
+    });
+    rows.push({
+      type: ComponentType.ACTION_ROW,
+      components: [
         {
           type: ComponentType.BUTTON,
           style: ButtonStyle.DANGER,

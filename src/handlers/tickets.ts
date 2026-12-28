@@ -11,6 +11,7 @@ import {
   nextOrderSequence,
   type OrderItemRow,
   type OrderRow,
+  removeOrderItem,
   updateOrderFields,
 } from '../db/orders';
 import { getShopById, type ShopRow } from '../db/shops';
@@ -325,6 +326,12 @@ export async function handleTicketAction(
   if (action === 'add_item') {
     if (!isBuyer) return ephemeralReply('Buyer only.');
     if (order.status !== 'draft') return ephemeralReply('Items can only be edited in `draft` status.');
+    const existingLines = await listOrderItems(env.DB, guildId, order.id);
+    if (existingLines.length >= shop.max_lines_per_ticket) {
+      return ephemeralReply(
+        `Ticket line limit reached (${existingLines.length}/${shop.max_lines_per_ticket}). Remove an item first.`,
+      );
+    }
     const items = await listItemsByShop(env.DB, guildId, shop.id, false);
     const available = items.filter((i) => i.status === 'available').slice(0, 25);
     if (available.length === 0) return ephemeralReply('No available items in this shop.');
@@ -345,7 +352,37 @@ export async function handleTicketAction(
                 options: available.map((i) => ({
                   label: i.name.slice(0, 100),
                   value: i.id,
-                  description: i.quality_mode === 'dual' ? 'Dual quality' : 'Single quality',
+                  description: i.quality_mode === 'dual' ? 'Has quality' : 'Standard',
+                })),
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'remove_item') {
+    if (!isBuyer) return ephemeralReply('Buyer only.');
+    if (order.status !== 'draft') return ephemeralReply('Items can only be removed in `draft` status.');
+    const existingLines = await listOrderItems(env.DB, guildId, order.id);
+    if (existingLines.length === 0) return ephemeralReply('Your cart is already empty.');
+    return jsonResponse({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        content: 'Select an item line to remove from this order:',
+        flags: 1 << 6,
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: 3, // STRING_SELECT
+                custom_id: `sc:tk_rm_item:${order.id}`,
+                placeholder: 'Choose item to remove...',
+                options: existingLines.slice(0, 25).map((li) => ({
+                  label: `${li.qty}× ${li.name_snapshot}`.slice(0, 100),
+                  value: li.id,
                 })),
               },
             ],
@@ -498,8 +535,12 @@ export async function handleTicketAction(
     const now = nowEpoch();
     const updated: OrderRow = { ...order, status: 'completed', closed_at: now, closed_by_id: actorId, close_type: 'owner_override' };
     await updateOrderFields(env.DB, guildId, order.id, { status: 'completed', closed_at: now, closed_by_id: actorId, close_type: 'owner_override' });
-    ctx.waitUntil(refreshOrderCard(env.DISCORD_TOKEN, env.DB, shop, updated));
-    return ephemeralReply('Order closed via Shop Owner override. (Transcript archiving is wired in Milestone 4.)');
+    ctx.waitUntil(
+      refreshOrderCard(env.DISCORD_TOKEN, env.DB, shop, updated).then(() =>
+        archiveAndCloseTicketChannel(env.DISCORD_TOKEN, env.DB, shop, updated),
+      ),
+    );
+    return ephemeralReply('Order closed via Shop Owner override. Archiving transcript to #shop-logs...');
   }
 
   if (action === 'complete') {
@@ -508,8 +549,12 @@ export async function handleTicketAction(
     const now = nowEpoch();
     const updated: OrderRow = { ...order, status: 'completed', closed_at: now, closed_by_id: actorId, close_type: 'buyer_confirmed' };
     await updateOrderFields(env.DB, guildId, order.id, { status: 'completed', closed_at: now, closed_by_id: actorId, close_type: 'buyer_confirmed' });
-    ctx.waitUntil(refreshOrderCard(env.DISCORD_TOKEN, env.DB, shop, updated));
-    return ephemeralReply('Order completed! (Transcript archiving is wired in Milestone 4.)');
+    ctx.waitUntil(
+      refreshOrderCard(env.DISCORD_TOKEN, env.DB, shop, updated).then(() =>
+        archiveAndCloseTicketChannel(env.DISCORD_TOKEN, env.DB, shop, updated),
+      ),
+    );
+    return ephemeralReply('Order completed! Archiving transcript to #shop-logs...');
   }
 
   if (action === 'cancel') {
@@ -607,6 +652,29 @@ export async function handleTicketItemSelect(
   return ephemeralReply(`Added **1× ${item.name}** to **${order.order_code}**.`);
 }
 
+export async function handleTicketRemoveSelect(
+  interaction: DiscordInteraction,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const guildId = interaction.guild_id;
+  const actorId = getActorId(interaction);
+  const orderId = (interaction.data?.custom_id ?? '').slice('sc:tk_rm_item:'.length);
+  const orderItemId = interaction.data?.values?.[0];
+  if (!guildId || !actorId || !orderId || !orderItemId) return ephemeralReply('Invalid selection.');
+
+  const order = await getOrderById(env.DB, guildId, orderId);
+  if (!order || order.buyer_id !== actorId) return ephemeralReply('Buyer only.');
+  if (order.status !== 'draft') return ephemeralReply('Items can only be removed in `draft` status.');
+  const shop = await getShopById(env.DB, guildId, order.shop_id);
+  if (!shop) return ephemeralReply('Shop not found.');
+
+  await removeOrderItem(env.DB, guildId, order.id, orderItemId);
+  await updateOrderFields(env.DB, guildId, order.id, { last_activity_at: nowEpoch() });
+  ctx.waitUntil(refreshOrderCard(env.DISCORD_TOKEN, env.DB, shop, order));
+  return ephemeralReply(`Removed item from **${order.order_code}** and refreshed the Order Card.`);
+}
+
 export async function handleTicketModal(
   interaction: DiscordInteraction,
   env: Env,
@@ -671,7 +739,7 @@ export async function handleTicketModal(
         archiveAndCloseTicketChannel(env.DISCORD_TOKEN, env.DB, shop, updated),
       ),
     );
-    return ephemeralReply('Order cancelled. Archiving transcript to `#shop-logs`...');
+    return ephemeralReply('Order cancelled. Archiving transcript to #shop-logs...');
   }
 
   if (action === 'admin_close') {
@@ -691,7 +759,7 @@ export async function handleTicketModal(
         archiveAndCloseTicketChannel(env.DISCORD_TOKEN, env.DB, shop, updated),
       ),
     );
-    return ephemeralReply('Order closed by Admin. Archiving transcript to `#shop-logs`...');
+    return ephemeralReply('Order closed by Admin. Archiving transcript to #shop-logs...');
   }
 
   return ephemeralReply('Unknown ticket modal.');

@@ -93,15 +93,26 @@ export async function archiveAndCloseTicketChannel(
     const transcriptText = formatTranscriptText(order, messages);
     const filename = `${order.order_code}-transcript.txt`;
 
-    let pricingSummary = '—';
+    let originalSummary = '—';
+    let discountSummary = 'None';
+    let finalSummary = '—';
     if (order.pricing_snapshot_json) {
       try {
         const snap = JSON.parse(order.pricing_snapshot_json) as PricingResult;
-        pricingSummary =
-          `**Final Mats:** ${formatResourceMap(snap.finalMats).replace(/\n/g, ', ')}\n` +
-          `**Final Fees:** ${formatResourceMap(snap.finalFees).replace(/\n/g, ', ')}`;
+        originalSummary =
+          `Mats: ${formatResourceMap(snap.originalMats).replace(/\n/g, ', ')}\n` +
+          `Fees: ${formatResourceMap(snap.originalFees).replace(/\n/g, ', ')}`;
+        discountSummary =
+          snap.appliedDiscounts.length === 0
+            ? 'None'
+            : snap.appliedDiscounts
+                .map((d) => `• ${d.name}: ${d.discountPercent}% (${d.discountTarget})`)
+                .join('\n') + `\nStack mode: ${snap.stackModeUsed}`;
+        finalSummary =
+          `Mats: ${formatResourceMap(snap.finalMats).replace(/\n/g, ', ')}\n` +
+          `Fees: ${formatResourceMap(snap.finalFees).replace(/\n/g, ', ')}`;
       } catch {
-        pricingSummary = 'Snapshot unavailable';
+        finalSummary = 'Snapshot unavailable';
       }
     }
 
@@ -117,7 +128,9 @@ export async function archiveAndCloseTicketChannel(
         { name: 'IGN / Vault #', value: `${order.ign || '—'} / ${order.vault_no || '—'}`, inline: true },
         { name: 'Claimed By', value: order.claimed_by_id ? `<@${order.claimed_by_id}>` : '—', inline: true },
         { name: 'Items', value: itemSummary.slice(0, 1024), inline: false },
-        { name: 'Totals', value: pricingSummary.slice(0, 1024), inline: false },
+        { name: 'Original Totals', value: originalSummary.slice(0, 1024), inline: false },
+        { name: 'Applied Discounts', value: discountSummary.slice(0, 1024), inline: false },
+        { name: 'Final Totals', value: finalSummary.slice(0, 1024), inline: false },
         {
           name: 'Close Info',
           value:
@@ -130,7 +143,8 @@ export async function archiveAndCloseTicketChannel(
           name: 'Timestamps',
           value:
             `Opened: ${fmtTs(order.opened_at)} | Placed: ${fmtTs(order.submitted_at)}\n` +
-            `Ready: ${fmtTs(order.ready_at)} | Closed: ${fmtTs(order.closed_at)}`,
+            `Submitted: ${fmtTs(order.materials_submitted_at)} | Ready: ${fmtTs(order.ready_at)}\n` +
+            `Collected: ${fmtTs(order.picked_up_at)} | Closed: ${fmtTs(order.closed_at)}`,
           inline: false,
         },
       ],

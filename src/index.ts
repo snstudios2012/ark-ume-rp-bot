@@ -16,6 +16,7 @@ import {
   handleTicketItemSelect,
   handleTicketModal,
   handleTicketOpen,
+  handleTicketRemoveSelect,
 } from './handlers/tickets';
 
 async function handleInteraction(
@@ -51,6 +52,9 @@ async function handleInteraction(
     }
     if (customId.startsWith('sc:tk_pick_item:')) {
       return handleTicketItemSelect(interaction, env, ctx);
+    }
+    if (customId.startsWith('sc:tk_rm_item:')) {
+      return handleTicketRemoveSelect(interaction, env, ctx);
     }
     if (customId.startsWith('sc:tk:')) {
       return handleTicketAction(interaction, env, ctx);
