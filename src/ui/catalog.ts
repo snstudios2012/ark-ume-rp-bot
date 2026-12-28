@@ -67,19 +67,17 @@ export function buildCategoryEmbed(
 ) {
   const lines: string[] = [];
 
-  const fmtInline = (map: ResourceMap) => {
+  const fmtBlock = (label: string, map: ResourceMap, suffix = '') => {
     const formatted = formatResourceMap(map);
-    return formatted === 'None' ? 'None' : formatted.replace(/^• /gm, '').replace(/\n/g, ', ');
+    return formatted === 'None' ? `${label}: None${suffix}` : `${label}:${suffix}\n${formatted}`;
   };
 
   for (const item of items) {
     if (item.status === 'discontinued') continue;
     const statusBadge = item.status === 'out_of_stock' ? ' *(Out of Stock)*' : '';
-    const mats = fmtInline(parseResourceJson(item.mats_prim_json));
-    const fees = fmtInline(parseResourceJson(item.fees_prim_json));
-    lines.push(
-      `**${item.name}**${statusBadge}\nMaterials: ${mats}\nFees: ${fees}`,
-    );
+    const mats = fmtBlock('Materials', parseResourceJson(item.mats_prim_json));
+    const fees = fmtBlock('Fees', parseResourceJson(item.fees_prim_json));
+    lines.push(`**${item.name}**${statusBadge}\n${mats}\n${fees}`);
   }
 
   for (const bundle of bundles) {
@@ -123,8 +121,8 @@ export function buildCategoryEmbed(
     lines.push(
       `**📦 ${bundle.name}**${badge}` +
         `\nIncludes: ${contents || 'None'}` +
-        `\nMaterials: ${fmtInline(bundleMats)}` +
-        `\nFees: ${fmtInline(finalFees)}${feeNote}`,
+        `\n${fmtBlock('Materials', bundleMats)}` +
+        `\n${fmtBlock('Fees', finalFees, feeNote)}`,
     );
   }
 
