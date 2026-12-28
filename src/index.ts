@@ -13,6 +13,7 @@ import {
   jsonResponse,
 } from './discord/types';
 import { verifyDiscordSignature } from './discord/verify';
+import { handleEventPanelComponent, handleEventPanelModal } from './handlers/eventPanel';
 import { handleItemPanelComponent, handleItemPanelModal } from './handlers/itemPanel';
 import { handleManageComponent, handleManageModal } from './handlers/manage';
 import {
@@ -55,6 +56,9 @@ async function handleInteraction(
     if (customId.startsWith('sc:ip:')) {
       return handleItemPanelComponent(interaction, env, ctx);
     }
+    if (customId.startsWith('sc:ev:')) {
+      return handleEventPanelComponent(interaction, env);
+    }
     if (customId.startsWith('sc:manage:') || customId.startsWith('sc:mgr:')) {
       return handleManageComponent(interaction, env, ctx);
     }
@@ -82,6 +86,9 @@ async function handleInteraction(
     }
     if (customId.startsWith('sc:ip_modal:')) {
       return handleItemPanelModal(interaction, env);
+    }
+    if (customId.startsWith('sc:ev_modal:')) {
+      return handleEventPanelModal(interaction, env);
     }
     if (customId.startsWith('sc:modal:')) {
       return handleManageModal(interaction, env, ctx);

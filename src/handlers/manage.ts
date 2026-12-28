@@ -46,6 +46,7 @@ import type { DiscountTarget, StackMode } from '../services/pricing';
 import { parseResourceJson, parseResourceList } from '../services/resources';
 import { ButtonStyle, buildManageMenuPayload, ComponentType } from '../ui/catalog';
 import { openAddItemPanel, openEditItemPanel } from './itemPanel';
+import { openCreateEventPanel, openEditEventPanel } from './eventPanel';
 
 function getModalValue(interaction: DiscordInteraction, customId: string): string {
   for (const row of interaction.data?.components ?? []) {
@@ -672,53 +673,7 @@ export async function handleManageComponent(
     if (!evId) return ephemeralReply('No event selected.');
     const ev = await getEventById(env.DB, guildId, shop.id, evId);
     if (!ev) return ephemeralReply('Event not found.');
-    const fmtDate = (ts: number | null) =>
-      ts ? new Date(ts * 1000).toISOString().slice(0, 10) : '';
-    const dateVal =
-      ev.starts_at && ev.ends_at
-        ? `${fmtDate(ev.starts_at)} to ${fmtDate(ev.ends_at)}`
-        : ev.starts_at
-          ? fmtDate(ev.starts_at)
-          : '';
-    return jsonResponse({
-      type: InteractionResponseType.MODAL,
-      data: {
-        custom_id: `sc:modal:event_edit:${shop.id}:${ev.id}`,
-        title: `Edit ${ev.name}`.slice(0, 45),
-        components: [
-          {
-            type: ComponentType.ACTION_ROW,
-            components: [
-              { type: ComponentType.TEXT_INPUT, custom_id: 'name', label: 'Event Name', style: 1, required: true, value: ev.name },
-            ],
-          },
-          {
-            type: ComponentType.ACTION_ROW,
-            components: [
-              { type: ComponentType.TEXT_INPUT, custom_id: 'percent', label: 'Discount Percent (0-100)', style: 1, required: true, value: String(ev.discount_percent) },
-            ],
-          },
-          {
-            type: ComponentType.ACTION_ROW,
-            components: [
-              { type: ComponentType.TEXT_INPUT, custom_id: 'target', label: 'Target (fees_only, mats_only, both)', style: 1, required: false, value: ev.discount_target },
-            ],
-          },
-          {
-            type: ComponentType.ACTION_ROW,
-            components: [
-              { type: ComponentType.TEXT_INPUT, custom_id: 'stack_mode', label: 'Stack Mode (highest_only or multiplicative)', style: 1, required: false, value: ev.stack_mode },
-            ],
-          },
-          {
-            type: ComponentType.ACTION_ROW,
-            components: [
-              { type: ComponentType.TEXT_INPUT, custom_id: 'dates', label: 'UTC Date Range (optional)', style: 1, required: false, value: dateVal, placeholder: 'YYYY-MM-DD to YYYY-MM-DD' },
-            ],
-          },
-        ],
-      },
-    });
+    return openEditEventPanel(ev);
   }
 
   if (action === 'event_delete') {
@@ -800,78 +755,7 @@ export async function handleManageComponent(
   }
 
   if (action === 'event_new') {
-    return jsonResponse({
-      type: InteractionResponseType.MODAL,
-      data: {
-        custom_id: `sc:modal:event_new:${shop.id}`,
-        title: 'Create Discount Event',
-        components: [
-          {
-            type: ComponentType.ACTION_ROW,
-            components: [
-              {
-                type: ComponentType.TEXT_INPUT,
-                custom_id: 'name',
-                label: 'Event Name',
-                style: 1,
-                required: true,
-              },
-            ],
-          },
-          {
-            type: ComponentType.ACTION_ROW,
-            components: [
-              {
-                type: ComponentType.TEXT_INPUT,
-                custom_id: 'percent',
-                label: 'Discount Percent (1-100)',
-                style: 1,
-                required: true,
-              },
-            ],
-          },
-          {
-            type: ComponentType.ACTION_ROW,
-            components: [
-              {
-                type: ComponentType.TEXT_INPUT,
-                custom_id: 'target',
-                label: 'Target (fees_only, mats_only, both)',
-                style: 1,
-                required: false,
-                value: 'fees_only',
-              },
-            ],
-          },
-          {
-            type: ComponentType.ACTION_ROW,
-            components: [
-              {
-                type: ComponentType.TEXT_INPUT,
-                custom_id: 'stack_mode',
-                label: 'Stack Mode (highest_only or multiplicative)',
-                style: 1,
-                required: false,
-                value: shop.default_stack_mode,
-              },
-            ],
-          },
-          {
-            type: ComponentType.ACTION_ROW,
-            components: [
-              {
-                type: ComponentType.TEXT_INPUT,
-                custom_id: 'dates',
-                label: 'UTC Date Range (optional)',
-                style: 1,
-                required: false,
-                placeholder: 'YYYY-MM-DD to YYYY-MM-DD',
-              },
-            ],
-          },
-        ],
-      },
-    });
+    return openCreateEventPanel(shop.id, shop.default_stack_mode);
   }
 
   if (action === 'event_toggle') {
