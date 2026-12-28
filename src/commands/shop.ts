@@ -93,9 +93,12 @@ export async function handleShopCommand(
         logsChannelId = ch.id;
         createdNotes.push(`<#${ch.id}>`);
       }
-    } catch {
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      console.error('Auto-create shop channels failed:', detail);
       return ephemeralReply(
-        'Could not auto-create one or more shop channels. Ensure the bot has **Manage Channels** permission, or pick existing channels manually.',
+        'Could not auto-create one or more shop channels. Ensure the bot has **Manage Channels** permission, or pick existing channels manually.' +
+          `\nDetails: \`${detail.slice(0, 220)}\``,
       );
     }
 
