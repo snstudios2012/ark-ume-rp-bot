@@ -363,63 +363,99 @@ export async function handleManageComponent(
   if (action === 'bundle_pick') {
     const selectedIds = interaction.data?.values ?? [];
     if (selectedIds.length < 2) return ephemeralReply('Select at least 2 items.');
-    const encoded = selectedIds.join(',');
+    const shopItems = await listItemsByShop(env.DB, guildId, shop.id, false);
+    const chosenNames = selectedIds
+      .map((id) => shopItems.find((i) => i.id === id)?.name)
+      .filter((n): n is string => Boolean(n));
+    if (chosenNames.length < 2) return ephemeralReply('Select at least 2 valid items.');
+
     return jsonResponse({
-      type: InteractionResponseType.MODAL,
+      type: InteractionResponseType.UPDATE_MESSAGE,
       data: {
-        custom_id: `sc:modal:bundle:${shop.id}:${encoded}`.slice(0, 100),
-        title: 'Create Bundle',
+        embeds: [
+          {
+            title: 'Create Bundle',
+            description: 'Choose a fee rule below to finish creating this bundle.',
+            fields: [
+              {
+                name: 'Selected Items',
+                value: chosenNames.map((n) => `• ${n}`).join('\n').slice(0, 1024),
+              },
+            ],
+          },
+        ],
         components: [
           {
             type: ComponentType.ACTION_ROW,
             components: [
               {
-                type: ComponentType.TEXT_INPUT,
-                custom_id: 'name',
-                label: 'Bundle Name',
-                style: 1,
-                required: true,
-              },
-            ],
-          },
-          {
-            type: ComponentType.ACTION_ROW,
-            components: [
-              {
-                type: ComponentType.TEXT_INPUT,
-                custom_id: 'fee_rule',
-                label: 'Fee Rule (sum, fixed, or percent_off)',
-                style: 1,
-                required: false,
-                value: 'sum',
-              },
-            ],
-          },
-          {
-            type: ComponentType.ACTION_ROW,
-            components: [
-              {
-                type: ComponentType.TEXT_INPUT,
-                custom_id: 'percent_off',
-                label: '% Off Fees (if percent_off)',
-                style: 1,
-                required: false,
-              },
-            ],
-          },
-          {
-            type: ComponentType.ACTION_ROW,
-            components: [
-              {
-                type: ComponentType.TEXT_INPUT,
-                custom_id: 'fixed_fees',
-                label: 'Fixed Fees (if fixed, 5x Resource)',
-                style: 2,
-                required: false,
+                type: 3,
+                custom_id: `sc:mgr:bundle_rule:${shop.id}`,
+                placeholder: 'Select Fee Rule...',
+                options: [
+                  { label: 'Sum', value: 'sum', description: 'Normal total of item fees' },
+                  { label: 'Fixed Fee', value: 'fixed', description: 'Set custom bundle fees' },
+                  { label: '% Off', value: 'percent_off', description: 'Percentage discount on fees' },
+                ],
               },
             ],
           },
         ],
+      },
+    });
+  }
+
+  if (action === 'bundle_rule') {
+    const rule = (interaction.data?.values?.[0] ?? 'sum') as FeeRule;
+    const components: Array<{ type: number; components: unknown[] }> = [
+      {
+        type: ComponentType.ACTION_ROW,
+        components: [
+          {
+            type: ComponentType.TEXT_INPUT,
+            custom_id: 'name',
+            label: 'Bundle Name',
+            style: 1,
+            required: true,
+          },
+        ],
+      },
+    ];
+    if (rule === 'percent_off') {
+      components.push({
+        type: ComponentType.ACTION_ROW,
+        components: [
+          {
+            type: ComponentType.TEXT_INPUT,
+            custom_id: 'percent_off',
+            label: '% Off Fees',
+            style: 1,
+            required: true,
+            placeholder: 'Enter number from 1 to 100',
+          },
+        ],
+      });
+    } else if (rule === 'fixed') {
+      components.push({
+        type: ComponentType.ACTION_ROW,
+        components: [
+          {
+            type: ComponentType.TEXT_INPUT,
+            custom_id: 'fixed_fees',
+            label: 'Fixed Fees',
+            style: 2,
+            required: true,
+            placeholder: 'Name and quantity per line',
+          },
+        ],
+      });
+    }
+    return jsonResponse({
+      type: InteractionResponseType.MODAL,
+      data: {
+        custom_id: `sc:modal:bundle:${shop.id}:${rule}`,
+        title: 'Create Bundle',
+        components,
       },
     });
   }
@@ -758,13 +794,28 @@ export async function handleManageModal(
   if (modalAction === 'bundle' && targetId) {
     const name = getModalValue(interaction, 'name').trim();
     if (!name) return ephemeralReply('Bundle name cannot be empty.');
-    const itemIds = targetId.split(',').filter(Boolean);
-    const firstItem = await getItemById(env.DB, guildId, shop.id, itemIds[0]);
-    if (!firstItem) return ephemeralReply('Selected items not found.');
-
-    const feeRuleRaw = getModalValue(interaction, 'fee_rule').trim().toLowerCase();
     const feeRule: FeeRule =
-      feeRuleRaw === 'fixed' || feeRuleRaw === 'percent_off' ? feeRuleRaw : 'sum';
+      targetId === 'fixed' || targetId === 'percent_off' ? targetId : 'sum';
+
+    const msg = (interaction as unknown as {
+      message?: { embeds?: Array<{ fields?: Array<{ name: string; value: string }> }> };
+    }).message;
+    const selectedField =
+      msg?.embeds?.[0]?.fields?.find((f) => f.name === 'Selected Items')?.value ?? '';
+    const chosenNames = selectedField
+      .split('\n')
+      .map((l) => l.replace(/^[•\-*]\s*/, '').trim())
+      .filter(Boolean);
+
+    const shopItems = await listItemsByShop(env.DB, guildId, shop.id, false);
+    const itemIds = chosenNames
+      .map((n) => shopItems.find((i) => i.name === n)?.id)
+      .filter((id): id is string => Boolean(id));
+    if (itemIds.length < 2) {
+      return ephemeralReply('Could not resolve the selected items. Please try **Bundle** again.');
+    }
+    const firstItem = shopItems.find((i) => i.id === itemIds[0])!;
+
     const pctVal = parseFloat(getModalValue(interaction, 'percent_off'));
     const percentOff = Number.isFinite(pctVal) ? Math.max(0, Math.min(100, pctVal)) : null;
     const fixedFees = parseResourceList(getModalValue(interaction, 'fixed_fees'));
@@ -790,7 +841,7 @@ export async function handleManageModal(
       itemIds.map((id) => ({ itemId: id, qty: 1 })),
     );
     ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
-    return ephemeralReply(`Created bundle **${name}** (${feeRule}) and synced <#${shop.catalog_channel_id}>.`);
+    return ephemeralReply(`Created bundle **${name}** and synced <#${shop.catalog_channel_id}>.`);
   }
 
   if (modalAction === 'event_new') {
