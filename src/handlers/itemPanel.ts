@@ -8,6 +8,7 @@ import {
   slugifyKey,
   updateItem,
 } from '../db/catalog';
+import { listGuildCurrencies } from '../db/currencies';
 import { getGuildSettings } from '../db/guildSettings';
 import { getShopById } from '../db/shops';
 import { fetchMessageAttachmentUrl } from '../discord/api';
@@ -378,6 +379,63 @@ export async function handleItemPanelComponent(
                 required: true,
                 value: draft.name,
                 max_length: 80,
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'modal_fee') {
+    const currencies = await listGuildCurrencies(env.DB, guildId);
+    if (currencies.length > 0) {
+      const panel = buildItemPanelData(draft);
+      return jsonResponse({
+        type: InteractionResponseType.UPDATE_MESSAGE,
+        data: {
+          ...panel,
+          components: [
+            {
+              type: ComponentType.ACTION_ROW,
+              components: [
+                {
+                  type: 3,
+                  custom_id: 'sc:ip:fee_currency_pick',
+                  placeholder: 'Select server currency...',
+                  options: currencies.slice(0, 25).map((c) => ({
+                    label: c.slice(0, 100),
+                    value: c.slice(0, 100),
+                  })),
+                },
+              ],
+            },
+            ...panel.components.slice(1),
+          ],
+        },
+      });
+    }
+  }
+
+  if (action === 'fee_currency_pick') {
+    const currencyName = interaction.data?.values?.[0];
+    if (!currencyName) return ephemeralReply('No currency selected.');
+    return jsonResponse({
+      type: InteractionResponseType.MODAL,
+      data: {
+        custom_id: `sc:ip_modal:add_fee_amt:${currencyName}`.slice(0, 100),
+        title: `Fee: ${currencyName}`.slice(0, 45),
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: ComponentType.TEXT_INPUT,
+                custom_id: 'entry_qty',
+                label: 'Amount',
+                style: 1,
+                required: true,
+                max_length: 12,
               },
             ],
           },
@@ -805,6 +863,13 @@ export async function handleItemPanelModal(
       return ephemeralReply('Please enter a valid `https://` image URL or Discord `#bot-assets` message link.');
     }
     draft.imageUrl = extUrl;
+  } else if (action.startsWith('add_fee_amt:')) {
+    const currencyName = action.slice('add_fee_amt:'.length).trim();
+    const qty = parseInt(getModalValue(interaction, 'entry_qty').trim(), 10);
+    if (!currencyName || !Number.isFinite(qty) || qty <= 0) {
+      return ephemeralReply('Please enter a valid positive whole number amount.');
+    }
+    draft.fees[currencyName] = (draft.fees[currencyName] ?? 0) + qty;
   } else if (action === 'add_mat' || action === 'add_fee') {
     const entryName = getModalValue(interaction, 'entry_name').trim();
     const qty = parseInt(getModalValue(interaction, 'entry_qty').trim(), 10);

@@ -1,5 +1,5 @@
 import type { Env } from './config';
-import { handleSetupCommand, handleSetupComponent } from './commands/setup';
+import { handleSetupCommand, handleSetupComponent, handleSetupModal } from './commands/setup';
 import { handleShopCommand } from './commands/shop';
 import {
   handleShopPanelComponent,
@@ -81,6 +81,9 @@ async function handleInteraction(
 
   if (interaction.type === InteractionType.MODAL_SUBMIT) {
     const customId = interaction.data?.custom_id ?? '';
+    if (customId.startsWith('sc:setup_modal:')) {
+      return handleSetupModal(interaction, env);
+    }
     if (customId.startsWith('sc:sp_modal:')) {
       return handleShopPanelModal(interaction, env);
     }
