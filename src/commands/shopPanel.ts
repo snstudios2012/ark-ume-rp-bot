@@ -31,6 +31,7 @@ interface ShopDraft {
   catalogChannelId: string;
   ordersCategoryId: string;
   logsChannelId: string;
+  assetsChannelId: string;
   defaultStackMode: StackMode;
   maxOpenTickets: number;
   maxLines: number;
@@ -39,8 +40,6 @@ interface ShopDraft {
   draftReminderHours: number;
   bannerUrl: string;
 }
-
-const DRAFT_PREFIX = 'SC_DRAFT:';
 
 function emptyDraft(): ShopDraft {
   return {
@@ -52,6 +51,7 @@ function emptyDraft(): ShopDraft {
     catalogChannelId: '',
     ordersCategoryId: '',
     logsChannelId: '',
+    assetsChannelId: '',
     defaultStackMode: SHOP_DEFAULTS.defaultStackMode,
     maxOpenTickets: SHOP_DEFAULTS.maxOpenTicketsPerBuyer,
     maxLines: SHOP_DEFAULTS.maxLinesPerTicket,
@@ -73,6 +73,7 @@ function draftFromShop(shop: ShopRow): ShopDraft {
     catalogChannelId: shop.catalog_channel_id,
     ordersCategoryId: shop.orders_category_id,
     logsChannelId: shop.logs_channel_id,
+    assetsChannelId: shop.assets_channel_id ?? '',
     defaultStackMode: shop.default_stack_mode,
     maxOpenTickets: shop.max_open_tickets_per_buyer,
     maxLines: shop.max_lines_per_ticket,
@@ -83,21 +84,75 @@ function draftFromShop(shop: ShopRow): ShopDraft {
   };
 }
 
-function encodeDraft(draft: ShopDraft): string {
-  return `${DRAFT_PREFIX}${JSON.stringify(draft)}`;
+function readMetaFromComponents(interaction: DiscordInteraction): {
+  mode: 'create' | 'config';
+  shopId?: string;
+} | null {
+  const msg = (interaction as unknown as {
+    message?: { components?: Array<{ components?: Array<{ custom_id?: string }> }> };
+  }).message;
+  for (const row of msg?.components ?? []) {
+    for (const c of row.components ?? []) {
+      const id = c.custom_id ?? '';
+      if (id === 'sc:sp:save:create') return { mode: 'create' };
+      if (id.startsWith('sc:sp:save:config:')) {
+        return { mode: 'config', shopId: id.slice('sc:sp:save:config:'.length) };
+      }
+    }
+  }
+  return null;
+}
+
+function extractChannelId(val: string): string {
+  const m = val.match(/^<#(\d+)>$/);
+  return m ? m[1] : '';
 }
 
 function readDraftFromInteraction(interaction: DiscordInteraction): ShopDraft | null {
+  const meta = readMetaFromComponents(interaction);
   const msg = (interaction as unknown as {
-    message?: { embeds?: Array<{ footer?: { text?: string } }> };
+    message?: {
+      embeds?: Array<{
+        fields?: Array<{ name: string; value: string }>;
+        thumbnail?: { url?: string };
+      }>;
+    };
   }).message;
-  const footerText = msg?.embeds?.[0]?.footer?.text ?? '';
-  if (!footerText.startsWith(DRAFT_PREFIX)) return null;
-  try {
-    return JSON.parse(footerText.slice(DRAFT_PREFIX.length)) as ShopDraft;
-  } catch {
-    return null;
-  }
+  const embed = msg?.embeds?.[0];
+  if (!meta || !embed) return null;
+
+  const field = (name: string) => embed.fields?.find((f) => f.name === name)?.value ?? '';
+  const nameRaw = field('Name');
+  const prefixRaw = field('Prefix').replace(/`/g, '').trim();
+  const ownerRaw = field('Shop Owner').trim();
+  const roleMatch = ownerRaw.match(/^<@&(\d+)>$/);
+  const userMatch = ownerRaw.match(/^<@(\d+)>$/);
+  const stackRaw = field('Stack Mode').replace(/`/g, '').trim();
+  const limitsRaw = field('Limits');
+  const pickNum = (label: string, fallback: number) => {
+    const m = limitsRaw.match(new RegExp(`${label}:\\s*(\\d+)`));
+    return m ? parseInt(m[1], 10) : fallback;
+  };
+
+  return {
+    mode: meta.mode,
+    shopId: meta.shopId,
+    name: nameRaw === '_Not set_' ? '' : nameRaw,
+    prefix: prefixRaw === '_Not set_' ? '' : prefixRaw,
+    ownerType: roleMatch ? 'role' : 'player',
+    ownerId: roleMatch?.[1] ?? userMatch?.[1] ?? '',
+    catalogChannelId: extractChannelId(field('Catalog Channel')),
+    ordersCategoryId: extractChannelId(field('Orders Category')),
+    logsChannelId: extractChannelId(field('Logs Channel')),
+    assetsChannelId: extractChannelId(field('Assets Channel')),
+    defaultStackMode: stackRaw === 'multiplicative' ? 'multiplicative' : 'highest_only',
+    maxOpenTickets: pickNum('Tickets', SHOP_DEFAULTS.maxOpenTicketsPerBuyer),
+    maxLines: pickNum('Lines', SHOP_DEFAULTS.maxLinesPerTicket),
+    maxQtyPerLine: pickNum('Qty', SHOP_DEFAULTS.maxQtyPerLine),
+    overrideWaitHours: pickNum('Override', SHOP_DEFAULTS.overrideWaitHours),
+    draftReminderHours: pickNum('Reminder', SHOP_DEFAULTS.draftReminderHours),
+    bannerUrl: embed.thumbnail?.url ?? '',
+  };
 }
 
 function getModalValue(interaction: DiscordInteraction, customId: string): string {
@@ -118,9 +173,8 @@ function formatOwner(draft: ShopDraft): string {
 export function buildShopPanelData(draft: ShopDraft) {
   const isCreate = draft.mode === 'create';
   const title = isCreate ? 'Supply Crate — Create Shop' : `Supply Crate — Configure ${draft.name}`;
-  const description =
-    'Use the dropdowns and buttons below to set up your shop, then tap **Save**.\n' +
-    '_Leave channel dropdowns blank to auto-create them on Save._';
+  const saveId =
+    isCreate || !draft.shopId ? 'sc:sp:save:create' : `sc:sp:save:config:${draft.shopId}`;
 
   const fields = [
     { name: 'Name', value: draft.name || '_Not set_', inline: true },
@@ -142,13 +196,13 @@ export function buildShopPanelData(draft: ShopDraft) {
       inline: true,
     },
     {
-      name: 'Stack Mode',
-      value: `\`${draft.defaultStackMode}\``,
+      name: 'Assets Channel',
+      value: draft.assetsChannelId ? `<#${draft.assetsChannelId}>` : '_Server default_',
       inline: true,
     },
     {
-      name: 'Limits',
-      value: `Tickets: ${draft.maxOpenTickets} | Lines: ${draft.maxLines} | Qty: ${draft.maxQtyPerLine} | Override: ${draft.overrideWaitHours}h | Reminder: ${draft.draftReminderHours}h`,
+      name: 'Stack Mode',
+      value: `\`${draft.defaultStackMode}\``,
       inline: true,
     },
     {
@@ -156,15 +210,22 @@ export function buildShopPanelData(draft: ShopDraft) {
       value: draft.bannerUrl ? 'Set' : '_None_',
       inline: true,
     },
+    {
+      name: 'Limits',
+      value: `Tickets: ${draft.maxOpenTickets} | Lines: ${draft.maxLines} | Qty: ${draft.maxQtyPerLine} | Override: ${draft.overrideWaitHours}h | Reminder: ${draft.draftReminderHours}h`,
+      inline: false,
+    },
   ];
 
   return {
     embeds: [
       {
         title,
-        description,
+        description:
+          'Use the dropdowns and buttons below to set up your shop, then tap **Save**.\n' +
+          '_Leave channel dropdowns blank to auto-create them on Save._',
+        ...(draft.bannerUrl ? { thumbnail: { url: draft.bannerUrl } } : {}),
         fields,
-        footer: { text: encodeDraft(draft) },
       },
     ],
     flags: 1 << 6,
@@ -185,7 +246,7 @@ export function buildShopPanelData(draft: ShopDraft) {
           {
             type: 8, // CHANNEL_SELECT
             custom_id: 'sc:sp:catalog',
-            placeholder: 'Catalog channel (optional — blank auto-creates)',
+            placeholder: 'Catalog channel (optional)',
             channel_types: [0],
           },
         ],
@@ -196,7 +257,7 @@ export function buildShopPanelData(draft: ShopDraft) {
           {
             type: 8, // CHANNEL_SELECT
             custom_id: 'sc:sp:category',
-            placeholder: 'Orders category (optional — blank auto-creates)',
+            placeholder: 'Orders category (optional)',
             channel_types: [4],
           },
         ],
@@ -207,7 +268,7 @@ export function buildShopPanelData(draft: ShopDraft) {
           {
             type: 8, // CHANNEL_SELECT
             custom_id: 'sc:sp:logs',
-            placeholder: 'Logs channel (optional — blank auto-creates)',
+            placeholder: 'Logs channel (optional)',
             channel_types: [0],
           },
         ],
@@ -229,9 +290,15 @@ export function buildShopPanelData(draft: ShopDraft) {
           },
           {
             type: ComponentType.BUTTON,
+            style: ButtonStyle.SECONDARY,
+            label: 'Assets Channel',
+            custom_id: 'sc:sp:pick_assets_open',
+          },
+          {
+            type: ComponentType.BUTTON,
             style: ButtonStyle.SUCCESS,
             label: isCreate ? 'Save & Create' : 'Save Changes',
-            custom_id: 'sc:sp:save',
+            custom_id: saveId,
           },
           {
             type: ComponentType.BUTTON,
@@ -336,6 +403,39 @@ export async function handleShopPanelComponent(
     });
   }
 
+  if (action === 'pick_assets_open') {
+    const panel = buildShopPanelData(draft);
+    const saveRow = panel.components[panel.components.length - 1];
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: {
+        ...panel,
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: 8, // CHANNEL_SELECT
+                custom_id: 'sc:sp:assets',
+                placeholder: 'Select assets channel for this shop...',
+                channel_types: [0],
+              },
+            ],
+          },
+          saveRow,
+        ],
+      },
+    });
+  }
+
+  if (action === 'assets') {
+    draft.assetsChannelId = interaction.data?.values?.[0] ?? '';
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: buildShopPanelData(draft),
+    });
+  }
+
   if (action === 'modal_basic') {
     return jsonResponse({
       type: InteractionResponseType.MODAL,
@@ -363,7 +463,7 @@ export async function handleShopPanelComponent(
               {
                 type: ComponentType.TEXT_INPUT,
                 custom_id: 'prefix',
-                label: 'Order Prefix (unique per server, e.g. SHP)',
+                label: 'Order Prefix (unique per server)',
                 style: 1,
                 required: true,
                 value: draft.prefix,
@@ -428,7 +528,7 @@ export async function handleShopPanelComponent(
               {
                 type: ComponentType.TEXT_INPUT,
                 custom_id: 'override_hours',
-                label: 'Override wait hours (default 24)',
+                label: 'Override wait hours',
                 style: 1,
                 required: false,
                 value: String(draft.overrideWaitHours),
@@ -441,7 +541,7 @@ export async function handleShopPanelComponent(
               {
                 type: ComponentType.TEXT_INPUT,
                 custom_id: 'reminder_hours',
-                label: 'Draft reminder hours (default 12)',
+                label: 'Draft reminder hours',
                 style: 1,
                 required: false,
                 value: String(draft.draftReminderHours),
@@ -454,7 +554,7 @@ export async function handleShopPanelComponent(
               {
                 type: ComponentType.TEXT_INPUT,
                 custom_id: 'banner_url',
-                label: 'Optional Banner URL or #bot-assets link',
+                label: 'Optional Banner URL',
                 style: 1,
                 required: false,
                 value: draft.bannerUrl,
@@ -466,7 +566,7 @@ export async function handleShopPanelComponent(
     });
   }
 
-  if (action === 'save') {
+  if (action.startsWith('save')) {
     if (!draft.name || !draft.prefix || !draft.ownerId) {
       return ephemeralReply(
         'Please set **Name & Prefix** and select a **Shop Owner** before saving.',
@@ -480,6 +580,7 @@ export async function handleShopPanelComponent(
         catalogChannelId: draft.catalogChannelId || undefined,
         ordersCategoryId: draft.ordersCategoryId || undefined,
         logsChannelId: draft.logsChannelId || undefined,
+        assetsChannelId: draft.assetsChannelId || null,
         defaultStackMode: draft.defaultStackMode,
         maxOpenTicketsPerBuyer: draft.maxOpenTickets,
         maxLinesPerTicket: draft.maxLines,
@@ -559,6 +660,7 @@ export async function handleShopPanelComponent(
       catalogChannelId,
       ordersCategoryId,
       logsChannelId,
+      assetsChannelId: draft.assetsChannelId || null,
       defaultStackMode: draft.defaultStackMode,
       maxOpenTicketsPerBuyer: draft.maxOpenTickets,
       maxLinesPerTicket: draft.maxLines,

@@ -10,3 +10,6 @@
    - Never commit or hardcode Discord tokens, Cloudflare API keys, or secrets in repo files, logs, or prompts. Use environment variables / Wrangler secrets.
 5. **Read-Only Source Data**:
    - Do not modify `docs/drafts/` or `docs/raw/` unless explicitly instructed.
+6. **Clean Discord Panels (No Raw Draft Codes)**:
+   - Never display raw JSON, UUIDs, or internal state strings (such as `SC_DRAFT:{...}`) in any Discord panel embed, description, or footer. Pass compact IDs via component `custom_id` and parse visible values from the embed fields.
+

@@ -162,6 +162,7 @@ export async function updateShopConfig(
     overrideWaitHours: number;
     draftReminderHours: number;
     bannerUrl: string | null;
+    assetsChannelId: string | null;
   }>,
 ): Promise<void> {
   const sets: string[] = ['updated_at = ?'];
@@ -170,6 +171,10 @@ export async function updateShopConfig(
   if (patch.bannerUrl !== undefined) {
     sets.push('banner_url = ?');
     params.push(patch.bannerUrl);
+  }
+  if (patch.assetsChannelId !== undefined) {
+    sets.push('assets_channel_id = ?');
+    params.push(patch.assetsChannelId);
   }
 
   if (patch.ownerType !== undefined && patch.ownerId !== undefined) {
