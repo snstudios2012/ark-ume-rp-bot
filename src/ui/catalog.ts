@@ -69,7 +69,6 @@ export function buildCategoryEmbed(
     const fees = formatResourceMap(parseResourceJson(item.fees_prim_json));
     lines.push(
       `**${item.name}**${statusBadge}` +
-        (item.quality_mode === 'dual' ? ' *(Has Quality)*' : '') +
         `\nMaterials: ${mats === 'None' ? 'None' : mats.replace(/\n/g, ', ')}` +
         `\nFees: ${fees === 'None' ? 'None' : fees.replace(/\n/g, ', ')}`,
     );
