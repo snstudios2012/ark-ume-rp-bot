@@ -108,3 +108,63 @@ export async function toggleEventActive(
   return next === 1;
 }
 
+export async function getEventById(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+  eventId: string,
+): Promise<EventRow | null> {
+  return db
+    .prepare('SELECT * FROM events WHERE guild_id = ? AND shop_id = ? AND id = ?')
+    .bind(guildId, shopId, eventId)
+    .first<EventRow>();
+}
+
+export async function updateEvent(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+  eventId: string,
+  patch: {
+    name: string;
+    discount_percent: number;
+    discount_target: DiscountTarget;
+    stack_mode: StackMode;
+    starts_at: number | null;
+    ends_at: number | null;
+  },
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE events
+       SET name = ?, discount_percent = ?, discount_target = ?, stack_mode = ?,
+           starts_at = ?, ends_at = ?, updated_at = ?
+       WHERE guild_id = ? AND shop_id = ? AND id = ?`,
+    )
+    .bind(
+      patch.name,
+      patch.discount_percent,
+      patch.discount_target,
+      patch.stack_mode,
+      patch.starts_at,
+      patch.ends_at,
+      nowEpoch(),
+      guildId,
+      shopId,
+      eventId,
+    )
+    .run();
+}
+
+export async function deleteEvent(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+  eventId: string,
+): Promise<void> {
+  await db
+    .prepare('DELETE FROM events WHERE guild_id = ? AND shop_id = ? AND id = ?')
+    .bind(guildId, shopId, eventId)
+    .run();
+}
+

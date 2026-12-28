@@ -194,6 +194,12 @@ export function buildManageMenuPayload(shop: ShopRow) {
           },
           {
             type: ComponentType.BUTTON,
+            style: ButtonStyle.SECONDARY,
+            label: 'Categories',
+            custom_id: `sc:mgr:categories:${shop.id}`,
+          },
+          {
+            type: ComponentType.BUTTON,
             style: ButtonStyle.DANGER,
             label: 'Delete Item',
             custom_id: `sc:mgr:delete_item:${shop.id}`,

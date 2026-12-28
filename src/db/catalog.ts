@@ -424,4 +424,64 @@ export async function updateBundle(
     .run();
 }
 
+export async function getCategoryById(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+  categoryId: string,
+): Promise<CategoryRow | null> {
+  return db
+    .prepare('SELECT * FROM categories WHERE guild_id = ? AND shop_id = ? AND id = ?')
+    .bind(guildId, shopId, categoryId)
+    .first<CategoryRow>();
+}
+
+export async function updateCategoryName(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+  categoryId: string,
+  name: string,
+): Promise<void> {
+  await db
+    .prepare(
+      'UPDATE categories SET name = ?, updated_at = ? WHERE guild_id = ? AND shop_id = ? AND id = ?',
+    )
+    .bind(name.trim(), nowEpoch(), guildId, shopId, categoryId)
+    .run();
+}
+
+export async function deleteCategoryIfEmpty(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+  categoryId: string,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const hasItem = await db
+    .prepare('SELECT 1 AS x FROM items WHERE guild_id = ? AND shop_id = ? AND category_id = ? LIMIT 1')
+    .bind(guildId, shopId, categoryId)
+    .first<{ x: number }>();
+  if (hasItem) {
+    return {
+      ok: false,
+      reason: 'This category still has items. Delete or move them first.',
+    };
+  }
+  const hasBundle = await db
+    .prepare('SELECT 1 AS x FROM bundles WHERE guild_id = ? AND shop_id = ? AND category_id = ? LIMIT 1')
+    .bind(guildId, shopId, categoryId)
+    .first<{ x: number }>();
+  if (hasBundle) {
+    return {
+      ok: false,
+      reason: 'This category still has bundles. Delete them first.',
+    };
+  }
+  await db
+    .prepare('DELETE FROM categories WHERE guild_id = ? AND shop_id = ? AND id = ?')
+    .bind(guildId, shopId, categoryId)
+    .run();
+  return { ok: true };
+}
+
 

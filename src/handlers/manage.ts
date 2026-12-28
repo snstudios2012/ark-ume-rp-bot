@@ -5,9 +5,11 @@ import {
   createCategory,
   createItem,
   deleteBundleIfUnused,
+  deleteCategoryIfEmpty,
   deleteItemIfUnused,
   type FeeRule,
   getBundleById,
+  getCategoryById,
   getItemById,
   listBundlesByShop,
   listCategories,
@@ -16,9 +18,17 @@ import {
   setItemImage,
   slugifyKey,
   updateBundle,
+  updateCategoryName,
   updateItem,
 } from '../db/catalog';
-import { createEvent, listShopEvents, toggleEventActive } from '../db/events';
+import {
+  createEvent,
+  deleteEvent,
+  getEventById,
+  listShopEvents,
+  toggleEventActive,
+  updateEvent,
+} from '../db/events';
 import { getShopById } from '../db/shops';
 import { canManageShop, getActorId } from '../discord/permissions';
 import {
@@ -601,20 +611,50 @@ export async function handleManageComponent(
       },
     ];
     if (events.length > 0) {
-      rows.push({
-        type: ComponentType.ACTION_ROW,
-        components: [
-          {
-            type: 3,
-            custom_id: `sc:mgr:event_toggle:${shop.id}`,
-            placeholder: 'Toggle event active/inactive...',
-            options: events.slice(0, 25).map((e) => ({
-              label: `${e.is_active ? 'Disable' : 'Enable'}: ${e.name}`.slice(0, 100),
-              value: e.id,
-            })),
-          },
-        ],
-      });
+      rows.push(
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: 3,
+              custom_id: `sc:mgr:event_toggle:${shop.id}`,
+              placeholder: 'Toggle event active/inactive...',
+              options: events.slice(0, 25).map((e) => ({
+                label: `${e.is_active ? 'Disable' : 'Enable'}: ${e.name}`.slice(0, 100),
+                value: e.id,
+              })),
+            },
+          ],
+        },
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: 3,
+              custom_id: `sc:mgr:event_edit:${shop.id}`,
+              placeholder: 'Edit event...',
+              options: events.slice(0, 25).map((e) => ({
+                label: e.name.slice(0, 100),
+                value: e.id,
+              })),
+            },
+          ],
+        },
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: 3,
+              custom_id: `sc:mgr:event_delete:${shop.id}`,
+              placeholder: 'Delete event...',
+              options: events.slice(0, 25).map((e) => ({
+                label: e.name.slice(0, 100),
+                value: e.id,
+              })),
+            },
+          ],
+        },
+      );
     }
 
     return jsonResponse({
@@ -625,6 +665,138 @@ export async function handleManageComponent(
         components: rows,
       },
     });
+  }
+
+  if (action === 'event_edit') {
+    const evId = interaction.data?.values?.[0];
+    if (!evId) return ephemeralReply('No event selected.');
+    const ev = await getEventById(env.DB, guildId, shop.id, evId);
+    if (!ev) return ephemeralReply('Event not found.');
+    const fmtDate = (ts: number | null) =>
+      ts ? new Date(ts * 1000).toISOString().slice(0, 10) : '';
+    const dateVal =
+      ev.starts_at && ev.ends_at
+        ? `${fmtDate(ev.starts_at)} to ${fmtDate(ev.ends_at)}`
+        : ev.starts_at
+          ? fmtDate(ev.starts_at)
+          : '';
+    return jsonResponse({
+      type: InteractionResponseType.MODAL,
+      data: {
+        custom_id: `sc:modal:event_edit:${shop.id}:${ev.id}`,
+        title: `Edit ${ev.name}`.slice(0, 45),
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              { type: ComponentType.TEXT_INPUT, custom_id: 'name', label: 'Event Name', style: 1, required: true, value: ev.name },
+            ],
+          },
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              { type: ComponentType.TEXT_INPUT, custom_id: 'percent', label: 'Discount Percent (0-100)', style: 1, required: true, value: String(ev.discount_percent) },
+            ],
+          },
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              { type: ComponentType.TEXT_INPUT, custom_id: 'target', label: 'Target (fees_only, mats_only, both)', style: 1, required: false, value: ev.discount_target },
+            ],
+          },
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              { type: ComponentType.TEXT_INPUT, custom_id: 'stack_mode', label: 'Stack Mode (highest_only or multiplicative)', style: 1, required: false, value: ev.stack_mode },
+            ],
+          },
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              { type: ComponentType.TEXT_INPUT, custom_id: 'dates', label: 'UTC Date Range (optional)', style: 1, required: false, value: dateVal, placeholder: 'YYYY-MM-DD to YYYY-MM-DD' },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'event_delete') {
+    const evId = interaction.data?.values?.[0];
+    if (!evId) return ephemeralReply('No event selected.');
+    const ev = await getEventById(env.DB, guildId, shop.id, evId);
+    if (!ev) return ephemeralReply('Event not found.');
+    await deleteEvent(env.DB, guildId, shop.id, evId);
+    return ephemeralReply(`Deleted event **${ev.name}**.`);
+  }
+
+  if (action === 'categories') {
+    const cats = await listCategories(env.DB, guildId, shop.id);
+    if (cats.length === 0) return ephemeralReply('No categories yet. Use **Add Category** first.');
+    return jsonResponse({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        content: `**Categories — ${shop.name}**\n${cats.map((c) => `• **${c.name}**`).join('\n')}`,
+        flags: 1 << 6,
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: 3,
+                custom_id: `sc:mgr:cat_edit:${shop.id}`,
+                placeholder: 'Rename category...',
+                options: cats.slice(0, 25).map((c) => ({ label: c.name.slice(0, 100), value: c.id })),
+              },
+            ],
+          },
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              {
+                type: 3,
+                custom_id: `sc:mgr:cat_delete:${shop.id}`,
+                placeholder: 'Delete empty category...',
+                options: cats.slice(0, 25).map((c) => ({ label: c.name.slice(0, 100), value: c.id })),
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'cat_edit') {
+    const catId = interaction.data?.values?.[0];
+    if (!catId) return ephemeralReply('No category selected.');
+    const cat = await getCategoryById(env.DB, guildId, shop.id, catId);
+    if (!cat) return ephemeralReply('Category not found.');
+    return jsonResponse({
+      type: InteractionResponseType.MODAL,
+      data: {
+        custom_id: `sc:modal:cat_edit:${shop.id}:${cat.id}`,
+        title: 'Rename Category',
+        components: [
+          {
+            type: ComponentType.ACTION_ROW,
+            components: [
+              { type: ComponentType.TEXT_INPUT, custom_id: 'name', label: 'Category Name', style: 1, required: true, value: cat.name, max_length: 80 },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (action === 'cat_delete') {
+    const catId = interaction.data?.values?.[0];
+    if (!catId) return ephemeralReply('No category selected.');
+    const cat = await getCategoryById(env.DB, guildId, shop.id, catId);
+    if (!cat) return ephemeralReply('Category not found.');
+    const res = await deleteCategoryIfEmpty(env.DB, guildId, shop.id, catId);
+    if (!res.ok) return ephemeralReply(res.reason);
+    ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
+    return ephemeralReply(`Deleted category **${cat.name}** and synced <#${shop.catalog_channel_id}>.`);
   }
 
   if (action === 'event_new') {
@@ -1098,6 +1270,55 @@ export async function handleManageModal(
     });
     ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
     return ephemeralReply(`Updated bundle **${name}** and synced <#${shop.catalog_channel_id}>.`);
+  }
+
+  if (modalAction === 'event_edit' && targetId) {
+    const ev = await getEventById(env.DB, guildId, shop.id, targetId);
+    if (!ev) return ephemeralReply('Event not found.');
+    const name = getModalValue(interaction, 'name').trim();
+    const pct = parseFloat(getModalValue(interaction, 'percent'));
+    if (!name || !Number.isFinite(pct) || pct < 0 || pct > 100) {
+      return ephemeralReply('Please provide a valid event name and percent (0–100).');
+    }
+    const targetRaw = getModalValue(interaction, 'target').trim().toLowerCase();
+    const discountTarget: DiscountTarget =
+      targetRaw === 'mats_only' || targetRaw === 'both' ? targetRaw : 'fees_only';
+    const stackRaw = getModalValue(interaction, 'stack_mode').trim().toLowerCase();
+    const stackMode: StackMode =
+      stackRaw === 'multiplicative' ? 'multiplicative' : 'highest_only';
+
+    const datesRaw = getModalValue(interaction, 'dates').trim();
+    let startsAt: number | null = null;
+    let endsAt: number | null = null;
+    if (datesRaw) {
+      const match = datesRaw.match(/(\d{4}-\d{2}-\d{2})(?:\s*(?:to|–|-)\s*(\d{4}-\d{2}-\d{2}))?/i);
+      if (match) {
+        const s = Date.parse(`${match[1]}T00:00:00Z`);
+        if (Number.isFinite(s)) startsAt = Math.floor(s / 1000);
+        if (match[2]) {
+          const e = Date.parse(`${match[2]}T23:59:59Z`);
+          if (Number.isFinite(e)) endsAt = Math.floor(e / 1000);
+        }
+      }
+    }
+
+    await updateEvent(env.DB, guildId, shop.id, ev.id, {
+      name,
+      discount_percent: pct,
+      discount_target: discountTarget,
+      stack_mode: stackMode,
+      starts_at: startsAt,
+      ends_at: endsAt,
+    });
+    return ephemeralReply(`Updated event **${name}** (${pct}% off \`${discountTarget}\`, \`${stackMode}\`).`);
+  }
+
+  if (modalAction === 'cat_edit' && targetId) {
+    const name = getModalValue(interaction, 'name').trim();
+    if (!name) return ephemeralReply('Category name cannot be empty.');
+    await updateCategoryName(env.DB, guildId, shop.id, targetId, name);
+    ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
+    return ephemeralReply(`Renamed category to **${name}** and synced <#${shop.catalog_channel_id}>.`);
   }
 
   return ephemeralReply('Unknown Manage modal submission.');
