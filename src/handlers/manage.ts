@@ -463,6 +463,19 @@ export async function handleManageComponent(
             },
           ],
         },
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.TEXT_INPUT,
+              custom_id: 'fixed_fee_extra',
+              label: 'Extra Fees (optional, one per line)',
+              style: 2,
+              required: false,
+              placeholder: 'Name and quantity per line',
+            },
+          ],
+        },
       );
     }
     return jsonResponse({
@@ -841,6 +854,10 @@ export async function handleManageModal(
         return ephemeralReply('Please enter a valid **Fee Name** and positive whole number **Amount**.');
       }
       fixedFees = { [feeName]: feeAmt };
+      const extraFees = parseResourceList(getModalValue(interaction, 'fixed_fee_extra'));
+      for (const [k, v] of Object.entries(extraFees)) {
+        fixedFees[k] = (fixedFees[k] ?? 0) + v;
+      }
     }
 
     await createBundleWithItems(
