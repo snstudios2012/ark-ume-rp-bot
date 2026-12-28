@@ -180,13 +180,14 @@ export async function archiveAndCloseTicketChannel(
 
     return true;
   } catch (err) {
-    console.error('Transcript archive failed — leaving channel open:', err);
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error('Transcript archive failed — leaving channel open:', detail);
     await discordFetch(token, `/channels/${order.ticket_channel_id}/messages`, {
       method: 'POST',
       body: JSON.stringify({
         content:
           `⚠️ Could not archive transcript for **${order.order_code}** to <#${shop.logs_channel_id}>. ` +
-          `This ticket channel has been left open — please check bot permissions.`,
+          `This ticket channel has been left open — please check bot permissions.\nDetails: \`${detail.slice(0, 220)}\``,
       }),
     }).catch(() => {});
     return false;

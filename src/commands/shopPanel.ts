@@ -684,12 +684,26 @@ export async function handleShopPanelComponent(
         createdNotes.push(`<#${ch.id}>`);
       }
       if (!logsChannelId) {
-        const VIEW_CHANNEL = String(1n << 10n);
+        const VIEW_CHANNEL = 1n << 10n;
+        const SEND_MESSAGES = 1n << 11n;
+        const EMBED_LINKS = 1n << 14n;
+        const ATTACH_FILES = 1n << 15n;
+        const READ_HISTORY = 1n << 16n;
+        const BOT_ALLOW = String(
+          VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS | ATTACH_FILES | READ_HISTORY,
+        );
+        const botId = interaction.application_id || env.DISCORD_APPLICATION_ID;
+        const overwrites: Array<{ id: string; type: 0 | 1; allow?: string; deny?: string }> = [
+          { id: guildId, type: 0, deny: String(VIEW_CHANNEL) },
+        ];
+        if (botId) {
+          overwrites.push({ id: botId, type: 1, allow: BOT_ALLOW });
+        }
         const ch = await createGuildChannel(env.DISCORD_TOKEN, guildId, {
           name: `${slug}-logs`,
           type: 0,
           parent_id: ordersCategoryId,
-          permission_overwrites: [{ id: guildId, type: 0, deny: VIEW_CHANNEL }],
+          permission_overwrites: overwrites,
         });
         logsChannelId = ch.id;
         createdNotes.push(`<#${ch.id}>`);
