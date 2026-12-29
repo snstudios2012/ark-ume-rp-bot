@@ -25,6 +25,7 @@ export interface ParsedImportRow {
   rowNumber: number;
   category: string;
   name: string;
+  qualityMode?: 'single' | 'dual';
   status: ImportItemStatus;
   materials: ResourceMap;
   fees: ResourceMap;
@@ -193,6 +194,7 @@ export function parseCatalogCsv(
   const idx = {
     category: headers.indexOf('category'),
     name: headers.indexOf('name'),
+    quality: headers.indexOf('quality'),
     status: headers.indexOf('status'),
     materials: headers.indexOf('materials'),
     fees: headers.indexOf('fees'),
@@ -202,7 +204,7 @@ export function parseCatalogCsv(
     return {
       ok: false,
       error:
-        'Missing required CSV columns. Expected headers: `category,name,status,materials,fees`.',
+        'Missing required CSV columns. Expected headers: `category,name,quality,status,materials,fees` (`quality` is optional).',
     };
   }
 
@@ -217,6 +219,11 @@ export function parseCatalogCsv(
     const rowNumber = i + 1;
     const category = (cols[idx.category] ?? '').trim();
     const name = (cols[idx.name] ?? '').trim();
+    const rawQuality = idx.quality >= 0 ? (cols[idx.quality] ?? '').trim().toLowerCase() : '';
+    const qualityMode: 'single' | 'dual' =
+      rawQuality && rawQuality !== 'no' && rawQuality !== 'none' && rawQuality !== 'single'
+        ? 'dual'
+        : 'single';
     const rawStatus = idx.status >= 0 ? (cols[idx.status] ?? '').trim() : 'available';
     const rawMats = (cols[idx.materials] ?? '').trim();
     const rawFees = (cols[idx.fees] ?? '').trim();
@@ -355,6 +362,7 @@ export function parseCatalogCsv(
       rowNumber,
       category,
       name,
+      qualityMode,
       status,
       materials: parsedMats.map,
       fees: normalizedFees,

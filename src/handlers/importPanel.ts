@@ -420,11 +420,12 @@ export async function handleImportComponent(
 
             const matsJson = JSON.stringify(row.materials);
             const feesJson = JSON.stringify(row.fees);
+            const qualityMode = row.qualityMode ?? 'single';
 
             if (existingId && draftRow.duplicate_mode === 'update') {
               await updateItem(env.DB, shop.guild_id, shop.id, existingId, {
                 name: row.name,
-                quality_mode: 'single',
+                quality_mode: qualityMode,
                 status: row.status,
                 mats_prim_json: matsJson,
                 fees_prim_json: feesJson,
@@ -439,7 +440,7 @@ export async function handleImportComponent(
                 category_id: catId,
                 item_key: itemKey,
                 name: row.name,
-                quality_mode: 'single',
+                quality_mode: qualityMode,
                 status: row.status,
                 mats_prim_json: matsJson,
                 fees_prim_json: feesJson,

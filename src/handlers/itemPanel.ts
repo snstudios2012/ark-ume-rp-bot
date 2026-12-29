@@ -161,7 +161,6 @@ export function buildItemPanelData(draft: ItemDraft) {
           { name: 'Status', value: draft.status, inline: true },
           { name: 'Materials', value: formatMap(draft.mats).slice(0, 1024), inline: true },
           { name: 'Fees', value: formatMap(draft.fees).slice(0, 1024), inline: true },
-          { name: 'Image', value: draft.imageUrl ? 'Set' : '_None_', inline: true },
         ],
       },
     ],
