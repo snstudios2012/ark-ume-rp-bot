@@ -271,6 +271,7 @@ export async function createImportDraftPreview(
 export async function handleImportComponent(
   interaction: DiscordInteraction,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<Response> {
   const customId = interaction.data?.custom_id ?? '';
   const parts = customId.split(':'); // sc:imp:<action>:...
@@ -367,88 +368,115 @@ export async function handleImportComponent(
   }
 
   if (action === 'confirm') {
-    const validRows = draft.rows.filter((r) => !r.skipReason);
-    const existingCats = await listCategories(env.DB, shop.guild_id, shop.id);
-    const catByLower = new Map<string, string>(
-      existingCats.map((c) => [c.name.toLowerCase(), c.id]),
+    const appId = interaction.application_id;
+    const token = interaction.token;
+
+    ctx.waitUntil(
+      (async () => {
+        const followupUrl = `https://discord.com/api/v10/webhooks/${appId}/${token}/messages/@original`;
+        const sendFollowup = async (body: Record<string, unknown>) => {
+          await fetch(followupUrl, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+        };
+
+        try {
+          const validRows = draft.rows.filter((r) => !r.skipReason);
+          const existingCats = await listCategories(env.DB, shop.guild_id, shop.id);
+          const catByLower = new Map<string, string>(
+            existingCats.map((c) => [c.name.toLowerCase(), c.id]),
+          );
+
+          let createdCats = 0;
+          let addedItems = 0;
+          let updatedItems = 0;
+          let skippedDups = 0;
+          const skippedInvalid = draft.rows.length - validRows.length;
+
+          for (const row of validRows) {
+            if (row.duplicateItemId && draftRow.duplicate_mode !== 'update') {
+              skippedDups++;
+              continue;
+            }
+
+            let catId = catByLower.get(row.category.toLowerCase());
+            if (!catId) {
+              const created = await createCategory(env.DB, shop.guild_id, shop.id, row.category);
+              catId = created.id;
+              catByLower.set(row.category.toLowerCase(), catId);
+              createdCats++;
+            }
+
+            const matsJson = JSON.stringify(row.materials);
+            const feesJson = JSON.stringify(row.fees);
+
+            if (row.duplicateItemId && draftRow.duplicate_mode === 'update') {
+              await updateItem(env.DB, shop.guild_id, shop.id, row.duplicateItemId, {
+                name: row.name,
+                quality_mode: 'single',
+                status: row.status,
+                mats_prim_json: matsJson,
+                fees_prim_json: feesJson,
+              });
+              updatedItems++;
+            } else {
+              await createItem(env.DB, {
+                id: crypto.randomUUID(),
+                guild_id: shop.guild_id,
+                shop_id: shop.id,
+                category_id: catId,
+                item_key: slugifyKey(row.name),
+                name: row.name,
+                quality_mode: 'single',
+                status: row.status,
+                mats_prim_json: matsJson,
+                fees_prim_json: feesJson,
+                mats_hq_json: null,
+                fees_hq_json: null,
+                image_url: null,
+                asset_channel_id: null,
+                asset_message_id: null,
+                stock_qty: null,
+              });
+              addedItems++;
+            }
+          }
+
+          await env.DB.prepare('DELETE FROM import_drafts WHERE id = ?').bind(draftId).run();
+          await postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {});
+
+          await sendFollowup({
+            embeds: [
+              {
+                title: `✅ CSV Import Complete — ${shop.name}`,
+                description:
+                  `• **Added:** ${addedItems} item(s)\n` +
+                  `• **Updated:** ${updatedItems} item(s)\n` +
+                  `• **New categories:** ${createdCats}\n` +
+                  `• **Skipped duplicates:** ${skippedDups}\n` +
+                  `• **Skipped invalid / unauthorized:** ${skippedInvalid}\n\n` +
+                  `Your \`#catalog\` channel has been synced.`,
+                color: 0x57f287,
+              },
+            ],
+            components: [],
+          });
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : String(err);
+          console.error('CSV confirm import failed:', detail);
+          await sendFollowup({
+            content: `⚠️ CSV import failed: \`${detail.slice(0, 300)}\``,
+            embeds: [],
+            components: [],
+          });
+        }
+      })(),
     );
 
-    let createdCats = 0;
-    let addedItems = 0;
-    let updatedItems = 0;
-    let skippedDups = 0;
-    const skippedInvalid = draft.rows.length - validRows.length;
-
-    for (const row of validRows) {
-      if (row.duplicateItemId && draftRow.duplicate_mode !== 'update') {
-        skippedDups++;
-        continue;
-      }
-
-      let catId = catByLower.get(row.category.toLowerCase());
-      if (!catId) {
-        const created = await createCategory(env.DB, shop.guild_id, shop.id, row.category);
-        catId = created.id;
-        catByLower.set(row.category.toLowerCase(), catId);
-        createdCats++;
-      }
-
-      const matsJson = JSON.stringify(row.materials);
-      const feesJson = JSON.stringify(row.fees);
-
-      if (row.duplicateItemId && draftRow.duplicate_mode === 'update') {
-        await updateItem(env.DB, shop.guild_id, shop.id, row.duplicateItemId, {
-          name: row.name,
-          quality_mode: 'single',
-          status: row.status,
-          mats_prim_json: matsJson,
-          fees_prim_json: feesJson,
-        });
-        updatedItems++;
-      } else {
-        await createItem(env.DB, {
-          id: crypto.randomUUID(),
-          guild_id: shop.guild_id,
-          shop_id: shop.id,
-          category_id: catId,
-          item_key: slugifyKey(row.name),
-          name: row.name,
-          quality_mode: 'single',
-          status: row.status,
-          mats_prim_json: matsJson,
-          fees_prim_json: feesJson,
-          mats_hq_json: null,
-          fees_hq_json: null,
-          image_url: null,
-          asset_channel_id: null,
-          asset_message_id: null,
-          stock_qty: null,
-        });
-        addedItems++;
-      }
-    }
-
-    await env.DB.prepare('DELETE FROM import_drafts WHERE id = ?').bind(draftId).run();
-    await postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop);
-
     return jsonResponse({
-      type: InteractionResponseType.UPDATE_MESSAGE,
-      data: {
-        embeds: [
-          {
-            title: `✅ CSV Import Complete — ${shop.name}`,
-            description:
-              `• **Added:** ${addedItems} item(s)\n` +
-              `• **Updated:** ${updatedItems} item(s)\n` +
-              `• **New categories:** ${createdCats}\n` +
-              `• **Skipped duplicates:** ${skippedDups}\n` +
-              `• **Skipped invalid / unauthorized:** ${skippedInvalid}\n\n` +
-              `Your \`#catalog\` channel has been synced.`,
-            color: 0x57f287,
-          },
-        ],
-        components: [],
-      },
+      type: 6, // DEFERRED_UPDATE_MESSAGE
     });
   }
 

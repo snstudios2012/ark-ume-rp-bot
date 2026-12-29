@@ -66,7 +66,7 @@ async function handleInteraction(
       return handleEventPanelComponent(interaction, env);
     }
     if (customId.startsWith('sc:imp:')) {
-      return handleImportComponent(interaction, env);
+      return handleImportComponent(interaction, env, ctx);
     }
     if (customId.startsWith('sc:manage:') || customId.startsWith('sc:mgr:')) {
       return handleManageComponent(interaction, env, ctx);
