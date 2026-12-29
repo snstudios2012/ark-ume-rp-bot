@@ -5,6 +5,7 @@ Everything below is saved for **V2+** (not part of V1).
 ## Currency & Economy
 - **Per-shop custom currency toggle:** Allow Admins to turn on *Allow custom currencies?* per shop so individual Shop Owners can also type custom/barter currencies beyond the server-defined list.
 - **Discord currency payments:** Automated balance deduction/crediting via a pluggable payment strategy.
+- **Payment-gated ticket shop type (external economy bots / in-game currency):** Separate shop type (own D1 tables, handlers, UI, and `custom_id` prefix per Rule 7) where buyer pays outside the bot (e.g., UnbelievaBoat `/pay` or in-game trade) and **`Ready for Pickup`** / **`Transfer Item`** stays locked until the seller taps **`Payment Received`**.
 
 ## Qualities & Catalog Media
 - **Custom `quality_label` column on `items`:** Save the owner-entered quality name (1-column D1 migration) and show it next to the item name in `#catalog` (hide when blank).
