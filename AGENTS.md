@@ -15,3 +15,5 @@
 7. **Shop-Type Isolation & Additive Migrations**:
    - Every new shop type must use its own **separate D1 tables**, its own handler/UI modules, and its own `custom_id` prefix (do not bloat or alter existing shop-type tables).
    - Database migrations must be **additive** (new tables or columns with safe defaults) so existing live shops and open tickets continue working without disruption.
+8. **Impact Check & Discuss First**:
+   - Before changing or adding anything, first check everywhere else in the project it can impact or connect to (DB schema/queries, handlers, UI panels, CSV import/export, slash commands, ticket/order flows, and existing data), and discuss the impact with the user before applying changes.
