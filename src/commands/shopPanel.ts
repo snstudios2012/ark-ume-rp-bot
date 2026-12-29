@@ -2,6 +2,7 @@ import { type Env, SHOP_DEFAULTS } from '../config';
 import {
   createShop,
   deleteOrDeactivateShop,
+  forceDeleteShop,
   getShopByPrefix,
   type ShopRow,
   updateShopConfig,
@@ -355,7 +356,8 @@ export async function handleShopPanelComponent(
       data: {
         content:
           'Are you sure you want to delete this shop?\n' +
-          '_Shops with past orders are deactivated instead so order history stays intact._',
+          '• **Safe Delete** deactivates shops with past orders to keep history.\n' +
+          '• **Force Delete (Wipe History)** permanently erases the shop, all items, bundles, events, and **all order history** from the database.',
         embeds: [],
         components: [
           {
@@ -364,8 +366,14 @@ export async function handleShopPanelComponent(
               {
                 type: ComponentType.BUTTON,
                 style: ButtonStyle.DANGER,
-                label: 'Confirm Delete',
+                label: 'Safe Delete',
                 custom_id: `sc:sp:delete_confirm:${targetShopId}`,
+              },
+              {
+                type: ComponentType.BUTTON,
+                style: ButtonStyle.DANGER,
+                label: 'Force Delete (Wipe History)',
+                custom_id: `sc:sp:force_delete:${targetShopId}`,
               },
               {
                 type: ComponentType.BUTTON,
@@ -376,6 +384,19 @@ export async function handleShopPanelComponent(
             ],
           },
         ],
+      },
+    });
+  }
+
+  if (action.startsWith('force_delete:')) {
+    const targetShopId = action.slice('force_delete:'.length);
+    await forceDeleteShop(env.DB, guildId, targetShopId);
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: {
+        content: '🗑️ Shop and **all order history** permanently wiped from the database.',
+        embeds: [],
+        components: [],
       },
     });
   }

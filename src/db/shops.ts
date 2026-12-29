@@ -254,3 +254,23 @@ export async function deleteOrDeactivateShop(
   ]);
   return 'deleted';
 }
+
+export async function forceDeleteShop(
+  db: D1Database,
+  guildId: string,
+  shopId: string,
+): Promise<void> {
+  await db.batch([
+    db.prepare('DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE guild_id = ? AND shop_id = ?)').bind(guildId, shopId),
+    db.prepare('DELETE FROM orders WHERE guild_id = ? AND shop_id = ?').bind(guildId, shopId),
+    db.prepare('DELETE FROM bundle_items WHERE bundle_id IN (SELECT id FROM bundles WHERE guild_id = ? AND shop_id = ?)').bind(guildId, shopId),
+    db.prepare('DELETE FROM bundles WHERE guild_id = ? AND shop_id = ?').bind(guildId, shopId),
+    db.prepare('DELETE FROM items WHERE guild_id = ? AND shop_id = ?').bind(guildId, shopId),
+    db.prepare('DELETE FROM categories WHERE guild_id = ? AND shop_id = ?').bind(guildId, shopId),
+    db.prepare('DELETE FROM events WHERE guild_id = ? AND shop_id = ?').bind(guildId, shopId),
+    db.prepare('DELETE FROM order_counters WHERE guild_id = ? AND shop_id = ?').bind(guildId, shopId),
+    db.prepare('DELETE FROM import_drafts WHERE guild_id = ? AND shop_id = ?').bind(guildId, shopId),
+    db.prepare('DELETE FROM shops WHERE guild_id = ? AND id = ?').bind(guildId, shopId),
+  ]);
+}
+
