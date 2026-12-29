@@ -295,13 +295,52 @@ export async function handleShopCommand(
       return ephemeralReply('CSV file is too large (max 512 KB).');
     }
 
-    const res = await fetch(attachment.url);
-    if (!res.ok) {
-      return ephemeralReply(`Failed to download CSV attachment (HTTP ${res.status}).`);
-    }
-    const csvText = await res.text();
     const userId = getActorId(interaction) ?? '';
-    return createImportDraftPreview(env, shop, userId, csvText);
+    const appId = interaction.application_id;
+    const token = interaction.token;
+
+    ctx.waitUntil(
+      (async () => {
+        const followupUrl = `https://discord.com/api/v10/webhooks/${appId}/${token}/messages/@original`;
+        const sendFollowup = async (body: Record<string, unknown>) => {
+          await fetch(followupUrl, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+        };
+
+        try {
+          const res = await fetch(attachment.url);
+          if (!res.ok) {
+            await sendFollowup({
+              content: `⚠️ Failed to download CSV attachment (HTTP ${res.status}).`,
+            });
+            return;
+          }
+          const csvText = await res.text();
+          const previewRes = await createImportDraftPreview(env, shop, userId, csvText);
+          const payload = (await previewRes.json()) as { data?: Record<string, unknown> };
+          if (payload.data) {
+            const { flags: _flags, ...rest } = payload.data;
+            await sendFollowup(rest);
+          } else {
+            await sendFollowup({ content: '⚠️ Could not build CSV preview.' });
+          }
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : String(err);
+          console.error('CSV import failed:', detail);
+          await sendFollowup({
+            content: `⚠️ CSV import failed: \`${detail.slice(0, 300)}\``,
+          });
+        }
+      })(),
+    );
+
+    return jsonResponse({
+      type: 5, // DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE
+      data: { flags: 1 << 6 },
+    });
   }
 
   return ephemeralReply(`Unknown \`/shop\` subcommand: \`${sub.name}\`.`);
