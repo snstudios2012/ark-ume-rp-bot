@@ -12,4 +12,6 @@
    - Do not modify `docs/drafts/` or `docs/raw/` unless explicitly instructed.
 6. **Clean Discord Panels (No Raw Draft Codes)**:
    - Never display raw JSON, UUIDs, or internal state strings (such as `SC_DRAFT:{...}`) in any Discord panel embed, description, or footer. Pass compact IDs via component `custom_id` and parse visible values from the embed fields.
-
+7. **Shop-Type Isolation & Additive Migrations**:
+   - Every new shop type must use its own **separate D1 tables**, its own handler/UI modules, and its own `custom_id` prefix (do not bloat or alter existing shop-type tables).
+   - Database migrations must be **additive** (new tables or columns with safe defaults) so existing live shops and open tickets continue working without disruption.
