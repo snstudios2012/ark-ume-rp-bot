@@ -917,11 +917,12 @@ export async function handleManageComponent(
       })),
     ];
     if (options.length === 0) return ephemeralReply('No items or bundles found to delete.');
+    const pageOpts = options.slice(0, 25);
     return jsonResponse({
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
       data: {
         content:
-          'Select an unused item or bundle to delete (entries linked to bundles or past orders cannot be deleted — mark them **Discontinued** instead):',
+          'Select one or more unused items or bundles to delete (entries linked to bundles or past orders will be skipped — mark them **Discontinued** instead):',
         flags: 1 << 6,
         components: [
           {
@@ -930,8 +931,10 @@ export async function handleManageComponent(
               {
                 type: 3,
                 custom_id: `sc:mgr:delete_item_pick:${shop.id}`,
-                placeholder: 'Choose item or bundle to delete...',
-                options: options.slice(0, 25),
+                placeholder: 'Choose item(s) or bundle(s) to delete...',
+                min_values: 1,
+                max_values: pageOpts.length,
+                options: pageOpts,
               },
             ],
           },
@@ -941,29 +944,53 @@ export async function handleManageComponent(
   }
 
   if (action === 'delete_item_pick') {
-    const picked = interaction.data?.values?.[0];
-    if (!picked) return ephemeralReply('Nothing selected.');
+    const picks = interaction.data?.values ?? [];
+    if (picks.length === 0) return ephemeralReply('Nothing selected.');
 
-    if (picked.startsWith('bundle:')) {
-      const bundleId = picked.slice('bundle:'.length);
-      const bundles = await listBundlesByShop(env.DB, guildId, shop.id, true);
-      const bundle = bundles.find((b) => b.id === bundleId);
-      if (!bundle) return ephemeralReply('Bundle not found.');
-      const res = await deleteBundleIfUnused(env.DB, guildId, shop.id, bundleId);
-      if (!res.ok) return ephemeralReply(res.reason);
+    const deleted: string[] = [];
+    const skipped: string[] = [];
+    const allBundles = picks.some((p) => p.startsWith('bundle:'))
+      ? await listBundlesByShop(env.DB, guildId, shop.id, true)
+      : [];
+
+    for (const picked of picks) {
+      if (picked.startsWith('bundle:')) {
+        const bundleId = picked.slice('bundle:'.length);
+        const bundle = allBundles.find((b) => b.id === bundleId);
+        if (!bundle) {
+          skipped.push('Unknown bundle (not found)');
+          continue;
+        }
+        const res = await deleteBundleIfUnused(env.DB, guildId, shop.id, bundleId);
+        if (!res.ok) skipped.push(`📦 **${bundle.name}**: ${res.reason}`);
+        else deleted.push(`📦 **${bundle.name}**`);
+        continue;
+      }
+
+      const itemId = picked.startsWith('item:') ? picked.slice('item:'.length) : picked;
+      const item = await getItemById(env.DB, guildId, shop.id, itemId);
+      if (!item) {
+        skipped.push('Unknown item (not found)');
+        continue;
+      }
+      const res = await deleteItemIfUnused(env.DB, guildId, shop.id, itemId);
+      if (!res.ok) skipped.push(`**${item.name}**: ${res.reason}`);
+      else deleted.push(`**${item.name}**`);
+    }
+
+    if (deleted.length > 0) {
       ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
-      return ephemeralReply(`Deleted bundle **${bundle.name}** and synced <#${shop.catalog_channel_id}>.`);
     }
 
-    const itemId = picked.startsWith('item:') ? picked.slice('item:'.length) : picked;
-    const item = await getItemById(env.DB, guildId, shop.id, itemId);
-    if (!item) return ephemeralReply('Item not found.');
-    const res = await deleteItemIfUnused(env.DB, guildId, shop.id, itemId);
-    if (!res.ok) {
-      return ephemeralReply(res.reason);
+    const lines: string[] = [];
+    if (deleted.length > 0) {
+      lines.push(`Deleted **${deleted.length}** entr${deleted.length === 1 ? 'y' : 'ies'}: ${deleted.join(', ')}.`);
+      lines.push(`Syncing <#${shop.catalog_channel_id}>.`);
     }
-    ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
-    return ephemeralReply(`Deleted **${item.name}** and synced <#${shop.catalog_channel_id}>.`);
+    if (skipped.length > 0) {
+      lines.push(`\nSkipped **${skipped.length}**:\n${skipped.map((s) => `• ${s}`).join('\n')}`);
+    }
+    return ephemeralReply(lines.join('\n').slice(0, 1900));
   }
 
   if (action === 'import') {
