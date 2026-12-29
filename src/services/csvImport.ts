@@ -1,8 +1,8 @@
 import type { ResourceMap } from './resources';
 
 export const CSV_TEMPLATE = [
-  'category,name,quality,status,materials,fees',
-  'Category Name,Item Name,,available,10x Material One; 5x Material Two,15x Currency Name',
+  'category,name,quality,notes,status,materials,fees',
+  'Category Name,Item Name,,,available,10x Material One; 5x Material Two,15x Currency Name',
 ].join('\n');
 
 export const CSV_BUNDLE_NOTICE =
@@ -27,6 +27,7 @@ export interface ParsedImportRow {
   name: string;
   qualityMode?: 'single' | 'dual';
   qualityLabel?: string | null;
+  statsNote?: string | null;
   status: ImportItemStatus;
   materials: ResourceMap;
   fees: ResourceMap;
@@ -196,6 +197,7 @@ export function parseCatalogCsv(
     category: headers.indexOf('category'),
     name: headers.indexOf('name'),
     quality: headers.indexOf('quality'),
+    notes: headers.indexOf('notes'),
     status: headers.indexOf('status'),
     materials: headers.indexOf('materials'),
     fees: headers.indexOf('fees'),
@@ -205,7 +207,7 @@ export function parseCatalogCsv(
     return {
       ok: false,
       error:
-        'Missing required CSV columns. Expected headers: `category,name,quality,status,materials,fees` (`quality` is optional).',
+        'Missing required CSV columns. Expected headers: `category,name,quality,notes,status,materials,fees` (`quality` and `notes` are optional).',
     };
   }
 
@@ -227,6 +229,8 @@ export function parseCatalogCsv(
         ? 'dual'
         : 'single';
     const qualityLabel = qualityMode === 'dual' ? rawQualityText : null;
+    const rawNotes = idx.notes >= 0 ? (cols[idx.notes] ?? '').trim() : '';
+    const statsNote = rawNotes || null;
     const rawStatus = idx.status >= 0 ? (cols[idx.status] ?? '').trim() : 'available';
     const rawMats = (cols[idx.materials] ?? '').trim();
     const rawFees = (cols[idx.fees] ?? '').trim();
@@ -367,6 +371,7 @@ export function parseCatalogCsv(
       name,
       qualityMode,
       qualityLabel,
+      statsNote,
       status,
       materials: parsedMats.map,
       fees: normalizedFees,

@@ -60,7 +60,7 @@ export function buildImportInstructionsPayload(shopName?: string) {
           {
             name: 'CSV Columns',
             value:
-              '`category,name,quality,status,materials,fees`\n`quality` is optional (leave blank if no quality). Separate multiple materials or fees with `;` (e.g. `10x Material One; 5x Material Two`).',
+              '`category,name,quality,notes,status,materials,fees`\n`quality` and `notes` are optional (leave blank if unused). Separate multiple materials or fees with `;` (e.g. `10x Material One; 5x Material Two`).',
           },
         ],
       },
@@ -422,12 +422,14 @@ export async function handleImportComponent(
             const feesJson = JSON.stringify(row.fees);
             const qualityMode = row.qualityMode ?? 'single';
             const qualityLabel = qualityMode === 'dual' ? (row.qualityLabel ?? null) : null;
+            const statsNote = row.statsNote ?? null;
 
             if (existingId && draftRow.duplicate_mode === 'update') {
               await updateItem(env.DB, shop.guild_id, shop.id, existingId, {
                 name: row.name,
                 quality_mode: qualityMode,
                 quality_label: qualityLabel,
+                stats_note: statsNote,
                 status: row.status,
                 mats_prim_json: matsJson,
                 fees_prim_json: feesJson,
@@ -444,6 +446,7 @@ export async function handleImportComponent(
                 name: row.name,
                 quality_mode: qualityMode,
                 quality_label: qualityLabel,
+                stats_note: statsNote,
                 status: row.status,
                 mats_prim_json: matsJson,
                 fees_prim_json: feesJson,

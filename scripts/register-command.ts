@@ -231,7 +231,7 @@ const commands = [
         options: [
           {
             name: 'file',
-            description: 'CSV file: category,name,quality,status,materials,fees (quality optional)',
+            description: 'CSV: category,name,quality,notes,status,materials,fees (quality/notes optional)',
             type: OPTION_TYPE.ATTACHMENT,
             required: false,
           },
