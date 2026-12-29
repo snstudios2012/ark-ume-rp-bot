@@ -947,50 +947,81 @@ export async function handleManageComponent(
     const picks = interaction.data?.values ?? [];
     if (picks.length === 0) return ephemeralReply('Nothing selected.');
 
-    const deleted: string[] = [];
-    const skipped: string[] = [];
-    const allBundles = picks.some((p) => p.startsWith('bundle:'))
-      ? await listBundlesByShop(env.DB, guildId, shop.id, true)
-      : [];
+    const appId = interaction.application_id;
+    const token = interaction.token;
 
-    for (const picked of picks) {
-      if (picked.startsWith('bundle:')) {
-        const bundleId = picked.slice('bundle:'.length);
-        const bundle = allBundles.find((b) => b.id === bundleId);
-        if (!bundle) {
-          skipped.push('Unknown bundle (not found)');
-          continue;
+    ctx.waitUntil(
+      (async () => {
+        const followupUrl = `https://discord.com/api/v10/webhooks/${appId}/${token}/messages/@original`;
+        const sendFollowup = async (content: string) => {
+          await fetch(followupUrl, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content: content.slice(0, 1900) }),
+          });
+        };
+
+        try {
+          const deleted: string[] = [];
+          const skipped: string[] = [];
+          const allBundles = picks.some((p) => p.startsWith('bundle:'))
+            ? await listBundlesByShop(env.DB, guildId, shop.id, true)
+            : [];
+
+          for (const picked of picks) {
+            if (picked.startsWith('bundle:')) {
+              const bundleId = picked.slice('bundle:'.length);
+              const bundle = allBundles.find((b) => b.id === bundleId);
+              if (!bundle) {
+                skipped.push('Unknown bundle (not found)');
+                continue;
+              }
+              const res = await deleteBundleIfUnused(env.DB, guildId, shop.id, bundleId);
+              if (!res.ok) skipped.push(`📦 **${bundle.name}**: ${res.reason}`);
+              else deleted.push(`📦 **${bundle.name}**`);
+              continue;
+            }
+
+            const itemId = picked.startsWith('item:') ? picked.slice('item:'.length) : picked;
+            const item = await getItemById(env.DB, guildId, shop.id, itemId);
+            if (!item) {
+              skipped.push('Unknown item (not found)');
+              continue;
+            }
+            const res = await deleteItemIfUnused(env.DB, guildId, shop.id, itemId);
+            if (!res.ok) skipped.push(`**${item.name}**: ${res.reason}`);
+            else deleted.push(`**${item.name}**`);
+          }
+
+          if (deleted.length > 0) {
+            await postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {});
+          }
+
+          const lines: string[] = [];
+          if (deleted.length > 0) {
+            lines.push(
+              `Deleted **${deleted.length}** entr${deleted.length === 1 ? 'y' : 'ies'}: ${deleted.join(', ')}.`,
+            );
+            lines.push(`Synced <#${shop.catalog_channel_id}>.`);
+          }
+          if (skipped.length > 0) {
+            lines.push(
+              `\nSkipped **${skipped.length}**:\n${skipped.map((s) => `• ${s}`).join('\n')}`,
+            );
+          }
+          await sendFollowup(lines.join('\n') || 'Nothing changed.');
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : String(err);
+          console.error('Bulk delete failed:', detail);
+          await sendFollowup(`⚠️ Bulk delete failed: \`${detail.slice(0, 300)}\``);
         }
-        const res = await deleteBundleIfUnused(env.DB, guildId, shop.id, bundleId);
-        if (!res.ok) skipped.push(`📦 **${bundle.name}**: ${res.reason}`);
-        else deleted.push(`📦 **${bundle.name}**`);
-        continue;
-      }
+      })(),
+    );
 
-      const itemId = picked.startsWith('item:') ? picked.slice('item:'.length) : picked;
-      const item = await getItemById(env.DB, guildId, shop.id, itemId);
-      if (!item) {
-        skipped.push('Unknown item (not found)');
-        continue;
-      }
-      const res = await deleteItemIfUnused(env.DB, guildId, shop.id, itemId);
-      if (!res.ok) skipped.push(`**${item.name}**: ${res.reason}`);
-      else deleted.push(`**${item.name}**`);
-    }
-
-    if (deleted.length > 0) {
-      ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
-    }
-
-    const lines: string[] = [];
-    if (deleted.length > 0) {
-      lines.push(`Deleted **${deleted.length}** entr${deleted.length === 1 ? 'y' : 'ies'}: ${deleted.join(', ')}.`);
-      lines.push(`Syncing <#${shop.catalog_channel_id}>.`);
-    }
-    if (skipped.length > 0) {
-      lines.push(`\nSkipped **${skipped.length}**:\n${skipped.map((s) => `• ${s}`).join('\n')}`);
-    }
-    return ephemeralReply(lines.join('\n').slice(0, 1900));
+    return jsonResponse({
+      type: 5, // DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE
+      data: { flags: 1 << 6 },
+    });
   }
 
   if (action === 'import') {
