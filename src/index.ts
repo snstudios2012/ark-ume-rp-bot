@@ -24,6 +24,7 @@ import { handleManageComponent, handleManageModal } from './handlers/manage';
 import {
   handleOrderButton,
   handleTicketAction,
+  handleTicketCategorySelect,
   handleTicketItemSelect,
   handleTicketModal,
   handleTicketOpen,
@@ -75,6 +76,9 @@ async function handleInteraction(
     }
     if (customId.startsWith('sc:tk_open:') || customId.startsWith('sc:tk_abort:')) {
       return handleTicketOpen(interaction, env, ctx);
+    }
+    if (customId.startsWith('sc:tk_pick_cat:')) {
+      return handleTicketCategorySelect(interaction, env);
     }
     if (customId.startsWith('sc:tk_pick_item:')) {
       return handleTicketItemSelect(interaction, env, ctx);

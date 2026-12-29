@@ -1,5 +1,10 @@
 import { type Env, nowEpoch } from '../config';
-import { listBundleItems, listBundlesByShop, listItemsByShop } from '../db/catalog';
+import {
+  listBundleItems,
+  listBundlesByShop,
+  listCategories,
+  listItemsByShop,
+} from '../db/catalog';
 import { listShopEvents, mapEventRow } from '../db/events';
 import {
   addOrderItem,
@@ -368,42 +373,93 @@ export async function handleTicketAction(
         `Ticket line limit reached (${existingLines.length}/${shop.max_lines_per_ticket}). Remove an item first.`,
       );
     }
-    const [items, bundles] = await Promise.all([
+    const [categories, items, bundles] = await Promise.all([
+      listCategories(env.DB, guildId, shop.id),
       listItemsByShop(env.DB, guildId, shop.id, false),
       listBundlesByShop(env.DB, guildId, shop.id, false),
     ]);
     const bundleItems = await listBundleItems(env.DB, bundles.map((b) => b.id));
     const itemsById = new Map(items.map((i) => [i.id, i]));
 
-    const options: Array<{ label: string; value: string; description: string }> = [];
-    for (const i of items) {
-      if (i.status !== 'available') continue;
-      options.push({
-        label: i.name.slice(0, 100),
-        value: `item:${i.id}`,
-        description: i.quality_mode === 'dual' ? 'Item (has quality)' : 'Item',
-      });
-    }
-    for (const b of bundles) {
-      if (b.status !== 'available') continue;
+    const availableBundles = bundles.filter((b) => {
+      if (b.status !== 'available') return false;
       const linked = bundleItems.filter((bi) => bi.bundle_id === b.id);
-      const hasUnavailable = linked.some((bi) => {
+      return !linked.some((bi) => {
         const target = itemsById.get(bi.item_id);
         return !target || target.status !== 'available';
       });
-      if (hasUnavailable) continue;
-      options.push({
-        label: `📦 ${b.name}`.slice(0, 100),
-        value: `bundle:${b.id}`,
-        description: 'Bundle',
+    });
+
+    const catOptions: Array<{ label: string; value: string; description: string }> = [];
+    for (const c of categories) {
+      const count = items.filter((i) => i.category_id === c.id && i.status === 'available').length;
+      if (count === 0) continue;
+      catOptions.push({
+        label: c.name.slice(0, 100),
+        value: `cat:${c.id}`,
+        description: `${count} available item${count === 1 ? '' : 's'}`,
       });
     }
-    if (options.length === 0) return ephemeralReply('No available items or bundles in this shop.');
+    if (availableBundles.length > 0) {
+      catOptions.push({
+        label: '📦 Bundles',
+        value: 'cat:__bundles__',
+        description: `${availableBundles.length} available bundle${availableBundles.length === 1 ? '' : 's'}`,
+      });
+    }
+
+    if (catOptions.length === 0) {
+      return ephemeralReply('No available items or bundles in this shop.');
+    }
+
+    // Fast path: single category with no bundles and <=25 items skips straight to item picker
+    if (catOptions.length === 1 && catOptions[0].value.startsWith('cat:')) {
+      const onlyValue = catOptions[0].value;
+      const itemOpts =
+        onlyValue === 'cat:__bundles__'
+          ? availableBundles.map((b) => ({
+              label: `📦 ${b.name}`.slice(0, 100),
+              value: `bundle:${b.id}`,
+              description: 'Bundle',
+            }))
+          : items
+              .filter(
+                (i) => i.status === 'available' && i.category_id === onlyValue.slice('cat:'.length),
+              )
+              .map((i) => ({
+                label: i.name.slice(0, 100),
+                value: `item:${i.id}`,
+                description: i.quality_mode === 'dual' ? 'Item (has quality)' : 'Item',
+              }));
+
+      if (itemOpts.length <= 25) {
+        return jsonResponse({
+          type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+          data: {
+            content: 'Pick an item or bundle to add to this order:',
+            flags: 1 << 6,
+            components: [
+              {
+                type: ComponentType.ACTION_ROW,
+                components: [
+                  {
+                    type: 3, // STRING_SELECT
+                    custom_id: `sc:tk_pick_item:${order.id}`,
+                    placeholder: 'Select an item or bundle...',
+                    options: itemOpts,
+                  },
+                ],
+              },
+            ],
+          },
+        });
+      }
+    }
 
     return jsonResponse({
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
       data: {
-        content: 'Pick an item or bundle to add to this order:',
+        content: 'Step 1 of 2 — Pick a **category** (or Bundles):',
         flags: 1 << 6,
         components: [
           {
@@ -411,9 +467,9 @@ export async function handleTicketAction(
             components: [
               {
                 type: 3, // STRING_SELECT
-                custom_id: `sc:tk_pick_item:${order.id}`,
-                placeholder: 'Select an item or bundle...',
-                options: options.slice(0, 25),
+                custom_id: `sc:tk_pick_cat:${order.id}`,
+                placeholder: 'Select a category...',
+                options: catOptions.slice(0, 25),
               },
             ],
           },
@@ -701,6 +757,107 @@ export async function handleTicketAction(
   }
 
   return ephemeralReply(`Unknown ticket action: \`${action}\`.`);
+}
+
+export async function handleTicketCategorySelect(
+  interaction: DiscordInteraction,
+  env: Env,
+): Promise<Response> {
+  const guildId = interaction.guild_id;
+  if (!guildId) return ephemeralReply('Server only.');
+  const orderId = (interaction.data?.custom_id ?? '').slice('sc:tk_pick_cat:'.length);
+  const selected = interaction.data?.values?.[0];
+  if (!selected?.startsWith('cat:')) return ephemeralReply('Invalid category selection.');
+
+  const order = await getOrderById(env.DB, guildId, orderId);
+  if (!order) return ephemeralReply('Order not found.');
+  const shop = await getShopById(env.DB, guildId, order.shop_id);
+  if (!shop) return ephemeralReply('Shop not found.');
+
+  const actorId = getActorId(interaction);
+  if (actorId !== order.buyer_id) return ephemeralReply('Buyer only.');
+  if (order.status !== 'draft') return ephemeralReply('Items can only be edited in `draft` status.');
+
+  const catValue = selected.slice('cat:'.length);
+  let options: Array<{ label: string; value: string; description: string }> = [];
+  let label = 'Bundles';
+
+  if (catValue === '__bundles__') {
+    const [items, bundles] = await Promise.all([
+      listItemsByShop(env.DB, guildId, shop.id, false),
+      listBundlesByShop(env.DB, guildId, shop.id, false),
+    ]);
+    const bundleItems = await listBundleItems(env.DB, bundles.map((b) => b.id));
+    const itemsById = new Map(items.map((i) => [i.id, i]));
+    options = bundles
+      .filter((b) => {
+        if (b.status !== 'available') return false;
+        const linked = bundleItems.filter((bi) => bi.bundle_id === b.id);
+        return !linked.some((bi) => {
+          const target = itemsById.get(bi.item_id);
+          return !target || target.status !== 'available';
+        });
+      })
+      .map((b) => ({
+        label: `📦 ${b.name}`.slice(0, 100),
+        value: `bundle:${b.id}`,
+        description: 'Bundle',
+      }));
+  } else {
+    const [categories, items] = await Promise.all([
+      listCategories(env.DB, guildId, shop.id),
+      listItemsByShop(env.DB, guildId, shop.id, false),
+    ]);
+    label = categories.find((c) => c.id === catValue)?.name ?? 'Category';
+    options = items
+      .filter((i) => i.status === 'available' && i.category_id === catValue)
+      .map((i) => ({
+        label: i.name.slice(0, 100),
+        value: `item:${i.id}`,
+        description: i.quality_mode === 'dual' ? 'Item (has quality)' : 'Item',
+      }));
+  }
+
+  if (options.length === 0) {
+    return jsonResponse({
+      type: InteractionResponseType.UPDATE_MESSAGE,
+      data: {
+        content: `No available items in **${label}**.`,
+        components: [],
+      },
+    });
+  }
+
+  return jsonResponse({
+    type: InteractionResponseType.UPDATE_MESSAGE,
+    data: {
+      content: `Step 2 of 2 — Pick from **${label}**:`,
+      components: [
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: 3, // STRING_SELECT
+              custom_id: `sc:tk_pick_item:${order.id}`,
+              placeholder: `Select from ${label}...`.slice(0, 100),
+              options: options.slice(0, 25),
+            },
+          ],
+        },
+        {
+          type: ComponentType.ACTION_ROW,
+          components: [
+            {
+              type: ComponentType.BUTTON,
+              style: ButtonStyle.SECONDARY,
+              label: '◀ Back to Categories',
+              custom_id: `sc:tk:add_item:${order.id}`,
+            },
+          ],
+        },
+      ],
+    },
+  });
 }
 
 export async function handleTicketItemSelect(
