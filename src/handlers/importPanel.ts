@@ -384,9 +384,15 @@ export async function handleImportComponent(
 
         try {
           const validRows = draft.rows.filter((r) => !r.skipReason);
-          const existingCats = await listCategories(env.DB, shop.guild_id, shop.id);
+          const [existingCats, existingItems] = await Promise.all([
+            listCategories(env.DB, shop.guild_id, shop.id),
+            listItemsByShop(env.DB, shop.guild_id, shop.id, true),
+          ]);
           const catByLower = new Map<string, string>(
             existingCats.map((c) => [c.name.toLowerCase(), c.id]),
+          );
+          const itemIdByKey = new Map<string, string>(
+            existingItems.map((i) => [i.item_key, i.id]),
           );
 
           let createdCats = 0;
@@ -396,7 +402,10 @@ export async function handleImportComponent(
           const skippedInvalid = draft.rows.length - validRows.length;
 
           for (const row of validRows) {
-            if (row.duplicateItemId && draftRow.duplicate_mode !== 'update') {
+            const itemKey = slugifyKey(row.name);
+            const existingId = row.duplicateItemId ?? itemIdByKey.get(itemKey) ?? null;
+
+            if (existingId && draftRow.duplicate_mode !== 'update') {
               skippedDups++;
               continue;
             }
@@ -412,8 +421,8 @@ export async function handleImportComponent(
             const matsJson = JSON.stringify(row.materials);
             const feesJson = JSON.stringify(row.fees);
 
-            if (row.duplicateItemId && draftRow.duplicate_mode === 'update') {
-              await updateItem(env.DB, shop.guild_id, shop.id, row.duplicateItemId, {
+            if (existingId && draftRow.duplicate_mode === 'update') {
+              await updateItem(env.DB, shop.guild_id, shop.id, existingId, {
                 name: row.name,
                 quality_mode: 'single',
                 status: row.status,
@@ -422,12 +431,13 @@ export async function handleImportComponent(
               });
               updatedItems++;
             } else {
+              const newId = crypto.randomUUID();
               await createItem(env.DB, {
-                id: crypto.randomUUID(),
+                id: newId,
                 guild_id: shop.guild_id,
                 shop_id: shop.id,
                 category_id: catId,
-                item_key: slugifyKey(row.name),
+                item_key: itemKey,
                 name: row.name,
                 quality_mode: 'single',
                 status: row.status,
@@ -440,6 +450,7 @@ export async function handleImportComponent(
                 asset_message_id: null,
                 stock_qty: null,
               });
+              itemIdByKey.set(itemKey, newId);
               addedItems++;
             }
           }
