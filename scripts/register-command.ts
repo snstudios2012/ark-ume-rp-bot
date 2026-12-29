@@ -16,6 +16,7 @@ const OPTION_TYPE = {
   INTEGER: 4,
   CHANNEL: 7,
   MENTIONABLE: 9,
+  ATTACHMENT: 11,
 } as const;
 
 const ADMIN_DEFAULT_MEMBER_PERMISSIONS = String(1 << 5); // MANAGE_GUILD
@@ -218,6 +219,25 @@ const commands = [
           {
             name: 'banner_url',
             description: 'Optional shop banner (HTTPS URL, #bot-assets link, or "none" to clear).',
+            type: OPTION_TYPE.STRING,
+            required: false,
+          },
+        ],
+      },
+      {
+        name: 'import',
+        description: 'Bulk import catalog items from a .csv file (or omit file for template).',
+        type: OPTION_TYPE.SUB_COMMAND,
+        options: [
+          {
+            name: 'file',
+            description: 'CSV file with headers: category,name,status,materials,fees',
+            type: OPTION_TYPE.ATTACHMENT,
+            required: false,
+          },
+          {
+            name: 'prefix',
+            description: 'Shop prefix (required if this server has multiple shops).',
             type: OPTION_TYPE.STRING,
             required: false,
           },

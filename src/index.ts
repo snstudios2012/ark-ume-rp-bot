@@ -18,6 +18,7 @@ import {
 } from './discord/types';
 import { verifyDiscordSignature } from './discord/verify';
 import { handleEventPanelComponent, handleEventPanelModal } from './handlers/eventPanel';
+import { handleImportComponent } from './handlers/importPanel';
 import { handleItemPanelComponent, handleItemPanelModal } from './handlers/itemPanel';
 import { handleManageComponent, handleManageModal } from './handlers/manage';
 import {
@@ -62,6 +63,9 @@ async function handleInteraction(
     }
     if (customId.startsWith('sc:ev:')) {
       return handleEventPanelComponent(interaction, env);
+    }
+    if (customId.startsWith('sc:imp:')) {
+      return handleImportComponent(interaction, env);
     }
     if (customId.startsWith('sc:manage:') || customId.startsWith('sc:mgr:')) {
       return handleManageComponent(interaction, env, ctx);

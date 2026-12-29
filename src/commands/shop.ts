@@ -6,11 +6,13 @@ import {
   updateShopConfig,
 } from '../db/shops';
 import { createGuildChannel } from '../discord/api';
-import { isServerAdmin } from '../discord/permissions';
+import { getActorId, isServerAdmin } from '../discord/permissions';
 import {
   type DiscordCommandOption,
   type DiscordInteraction,
   ephemeralReply,
+  InteractionResponseType,
+  jsonResponse,
 } from '../discord/types';
 import {
   normalizeExternalImageUrl,
@@ -18,6 +20,10 @@ import {
 } from '../services/assets';
 import { postOrSyncCatalog } from '../services/catalogSync';
 import type { StackMode } from '../services/pricing';
+import {
+  buildImportInstructionsPayload,
+  createImportDraftPreview,
+} from '../handlers/importPanel';
 import { openConfigShopPanel, openCreateShopPanel } from './shopPanel';
 
 function getOption(options: DiscordCommandOption[] | undefined, name: string) {
@@ -246,6 +252,56 @@ export async function handleShopCommand(
 
     await updateShopConfig(env.DB, guildId, shop.id, patch);
     return ephemeralReply(`Updated configuration for **${shop.name}** (\`${shop.order_prefix}\`).`);
+  }
+
+  if (sub.name === 'import') {
+    const fileId = getOption(opts, 'file');
+    const prefix = String(getOption(opts, 'prefix') ?? '').trim().toUpperCase();
+
+    const shops = await listShopsByGuild(env.DB, guildId);
+    const shop = prefix
+      ? shops.find((s) => s.order_prefix.toUpperCase() === prefix)
+      : shops.length === 1
+        ? shops[0]
+        : null;
+
+    if (!fileId) {
+      return jsonResponse({
+        type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+        data: buildImportInstructionsPayload(shop?.name),
+      });
+    }
+
+    if (!shop) {
+      return ephemeralReply(
+        shops.length === 0
+          ? 'No shops exist in this server yet. Run `/shop create` first.'
+          : 'This server has multiple shops. Please specify the `prefix` option in `/shop import`.',
+      );
+    }
+
+    const attachments = (
+      (interaction.data as { resolved?: { attachments?: Record<string, { url: string; filename: string; size: number }> } })
+        ?.resolved?.attachments ?? {}
+    );
+    const attachment = attachments[String(fileId)];
+    if (!attachment?.url) {
+      return ephemeralReply('Could not read the attached CSV file. Please try uploading again.');
+    }
+    if (!attachment.filename.toLowerCase().endsWith('.csv')) {
+      return ephemeralReply('Please attach a `.csv` file.');
+    }
+    if (attachment.size > 512 * 1024) {
+      return ephemeralReply('CSV file is too large (max 512 KB).');
+    }
+
+    const res = await fetch(attachment.url);
+    if (!res.ok) {
+      return ephemeralReply(`Failed to download CSV attachment (HTTP ${res.status}).`);
+    }
+    const csvText = await res.text();
+    const userId = getActorId(interaction) ?? '';
+    return createImportDraftPreview(env, shop, userId, csvText);
   }
 
   return ephemeralReply(`Unknown \`/shop\` subcommand: \`${sub.name}\`.`);

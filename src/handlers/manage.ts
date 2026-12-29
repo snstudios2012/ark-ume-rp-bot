@@ -48,6 +48,7 @@ import { parseResourceJson, parseResourceList } from '../services/resources';
 import { ButtonStyle, buildManageMenuPayload, ComponentType } from '../ui/catalog';
 import { openAddItemPanel, openEditItemPanel } from './itemPanel';
 import { openCreateEventPanel, openEditEventPanel } from './eventPanel';
+import { buildImportInstructionsPayload } from './importPanel';
 
 function getModalValue(interaction: DiscordInteraction, customId: string): string {
   for (const row of interaction.data?.components ?? []) {
@@ -963,6 +964,13 @@ export async function handleManageComponent(
     }
     ctx.waitUntil(postOrSyncCatalog(env.DISCORD_TOKEN, env.DB, shop).catch(() => {}));
     return ephemeralReply(`Deleted **${item.name}** and synced <#${shop.catalog_channel_id}>.`);
+  }
+
+  if (action === 'import') {
+    return jsonResponse({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: buildImportInstructionsPayload(shop.name),
+    });
   }
 
   if (action === 'sync') {

@@ -198,6 +198,12 @@ export function buildManageMenuPayload(shop: ShopRow) {
           },
           {
             type: ComponentType.BUTTON,
+            style: ButtonStyle.SECONDARY,
+            label: 'Bulk Import',
+            custom_id: `sc:mgr:import:${shop.id}`,
+          },
+          {
+            type: ComponentType.BUTTON,
             style: ButtonStyle.DANGER,
             label: 'Delete Item',
             custom_id: `sc:mgr:delete_item:${shop.id}`,
