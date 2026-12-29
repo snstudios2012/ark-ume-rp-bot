@@ -60,7 +60,7 @@ export function buildImportInstructionsPayload(shopName?: string) {
           {
             name: 'CSV Columns',
             value:
-              '`category,name,status,materials,fees`\nSeparate multiple materials or fees with `;` (e.g. `10x Material One; 5x Material Two`).',
+              '`category,name,quality,status,materials,fees`\n`quality` is optional (leave blank if no quality). Separate multiple materials or fees with `;` (e.g. `10x Material One; 5x Material Two`).',
           },
         ],
       },

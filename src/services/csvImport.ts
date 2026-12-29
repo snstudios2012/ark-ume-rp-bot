@@ -1,8 +1,8 @@
 import type { ResourceMap } from './resources';
 
 export const CSV_TEMPLATE = [
-  'category,name,status,materials,fees',
-  'Category Name,Item Name,available,10x Material One; 5x Material Two,15x Currency Name',
+  'category,name,quality,status,materials,fees',
+  'Category Name,Item Name,,available,10x Material One; 5x Material Two,15x Currency Name',
 ].join('\n');
 
 export const CSV_BUNDLE_NOTICE =
