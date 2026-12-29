@@ -69,16 +69,24 @@ export function buildCategoryEmbed(
 
   const fmtBlock = (label: string, map: ResourceMap, suffix = '') => {
     const formatted = formatResourceMap(map);
-    return formatted === 'None' ? `${label}: None${suffix}` : `${label}:${suffix}\n${formatted}`;
+    if (formatted === 'None') {
+      return `**${label}:** None${suffix}`;
+    }
+    const quoted = formatted
+      .split('\n')
+      .map((l) => `> ${l}`)
+      .join('\n');
+    return `**${label}:**${suffix}\n${quoted}`;
   };
 
   for (const item of items) {
     if (item.status === 'discontinued') continue;
     const qualityBadge = item.quality_label ? ` *(${item.quality_label})*` : '';
     const statusBadge = item.status === 'out_of_stock' ? ' *(Out of Stock)*' : '';
+    const noteLine = item.stats_note ? `\n*${item.stats_note}*` : '';
     const mats = fmtBlock('Materials', parseResourceJson(item.mats_prim_json));
     const fees = fmtBlock('Fees', parseResourceJson(item.fees_prim_json));
-    lines.push(`**${item.name}**${qualityBadge}${statusBadge}\n${mats}\n${fees}`);
+    lines.push(`▸ **${item.name}**${qualityBadge}${statusBadge}${noteLine}\n${mats}\n${fees}`);
   }
 
   for (const bundle of bundles) {
@@ -120,8 +128,8 @@ export function buildCategoryEmbed(
     }
 
     lines.push(
-      `**📦 ${bundle.name}**${badge}` +
-        `\nIncludes: ${contents || 'None'}` +
+      `▸ **📦 ${bundle.name}**${badge}` +
+        `\n**Includes:** ${contents || 'None'}` +
         `\n${fmtBlock('Materials', bundleMats)}` +
         `\n${fmtBlock('Fees', finalFees, feeNote)}`,
     );

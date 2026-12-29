@@ -25,6 +25,7 @@ export interface ItemRow {
   name: string;
   quality_mode: QualityMode;
   quality_label?: string | null;
+  stats_note?: string | null;
   status: CatalogStatus;
   mats_prim_json: string;
   fees_prim_json: string;
