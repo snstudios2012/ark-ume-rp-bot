@@ -127,12 +127,16 @@ export function buildCategoryEmbed(
     );
   }
 
+  const divider = '────────────────────────';
+  const body =
+    lines.length > 0
+      ? lines.join('\n\n')
+      : 'No available items in this category yet.';
+
   return {
-    title: category.name,
-    description:
-      lines.length > 0
-        ? lines.join('\n\n').slice(0, 4000)
-        : 'No available items in this category yet.',
+    title: `📂  ${category.name.toUpperCase()}`,
+    color: 0x5865f2,
+    description: `${divider}\n${body}`.slice(0, 4000),
   };
 }
 
