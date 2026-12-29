@@ -24,6 +24,7 @@ export interface ItemRow {
   item_key: string;
   name: string;
   quality_mode: QualityMode;
+  quality_label?: string | null;
   status: CatalogStatus;
   mats_prim_json: string;
   fees_prim_json: string;
@@ -128,10 +129,10 @@ export async function createItem(
   await db
     .prepare(
       `INSERT INTO items (
-        id, guild_id, shop_id, category_id, item_key, name, quality_mode, status,
+        id, guild_id, shop_id, category_id, item_key, name, quality_mode, quality_label, status,
         mats_prim_json, fees_prim_json, mats_hq_json, fees_hq_json,
         image_url, asset_channel_id, asset_message_id, stock_qty, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       input.id,
@@ -141,6 +142,7 @@ export async function createItem(
       input.item_key,
       input.name,
       input.quality_mode,
+      input.quality_label ?? null,
       input.status,
       input.mats_prim_json,
       input.fees_prim_json,
@@ -211,22 +213,25 @@ export async function updateItem(
   patch: {
     name: string;
     quality_mode: QualityMode;
+    quality_label?: string | null;
     status: CatalogStatus;
     mats_prim_json: string;
     fees_prim_json: string;
     image_url?: string | null;
   },
 ): Promise<void> {
+  const qLabel = patch.quality_label ?? null;
   if (patch.image_url !== undefined) {
     await db
       .prepare(
         `UPDATE items
-         SET name = ?, quality_mode = ?, status = ?, mats_prim_json = ?, fees_prim_json = ?, image_url = ?, updated_at = ?
+         SET name = ?, quality_mode = ?, quality_label = ?, status = ?, mats_prim_json = ?, fees_prim_json = ?, image_url = ?, updated_at = ?
          WHERE guild_id = ? AND shop_id = ? AND id = ?`,
       )
       .bind(
         patch.name,
         patch.quality_mode,
+        qLabel,
         patch.status,
         patch.mats_prim_json,
         patch.fees_prim_json,
@@ -242,12 +247,13 @@ export async function updateItem(
   await db
     .prepare(
       `UPDATE items
-       SET name = ?, quality_mode = ?, status = ?, mats_prim_json = ?, fees_prim_json = ?, updated_at = ?
+       SET name = ?, quality_mode = ?, quality_label = ?, status = ?, mats_prim_json = ?, fees_prim_json = ?, updated_at = ?
        WHERE guild_id = ? AND shop_id = ? AND id = ?`,
     )
     .bind(
       patch.name,
       patch.quality_mode,
+      qLabel,
       patch.status,
       patch.mats_prim_json,
       patch.fees_prim_json,

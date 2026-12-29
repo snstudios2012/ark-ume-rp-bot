@@ -26,6 +26,7 @@ export interface ParsedImportRow {
   category: string;
   name: string;
   qualityMode?: 'single' | 'dual';
+  qualityLabel?: string | null;
   status: ImportItemStatus;
   materials: ResourceMap;
   fees: ResourceMap;
@@ -219,11 +220,13 @@ export function parseCatalogCsv(
     const rowNumber = i + 1;
     const category = (cols[idx.category] ?? '').trim();
     const name = (cols[idx.name] ?? '').trim();
-    const rawQuality = idx.quality >= 0 ? (cols[idx.quality] ?? '').trim().toLowerCase() : '';
+    const rawQualityText = idx.quality >= 0 ? (cols[idx.quality] ?? '').trim() : '';
+    const rawQuality = rawQualityText.toLowerCase();
     const qualityMode: 'single' | 'dual' =
       rawQuality && rawQuality !== 'no' && rawQuality !== 'none' && rawQuality !== 'single'
         ? 'dual'
         : 'single';
+    const qualityLabel = qualityMode === 'dual' ? rawQualityText : null;
     const rawStatus = idx.status >= 0 ? (cols[idx.status] ?? '').trim() : 'available';
     const rawMats = (cols[idx.materials] ?? '').trim();
     const rawFees = (cols[idx.fees] ?? '').trim();
@@ -363,6 +366,7 @@ export function parseCatalogCsv(
       category,
       name,
       qualityMode,
+      qualityLabel,
       status,
       materials: parsedMats.map,
       fees: normalizedFees,

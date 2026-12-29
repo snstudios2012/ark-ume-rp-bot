@@ -74,10 +74,11 @@ export function buildCategoryEmbed(
 
   for (const item of items) {
     if (item.status === 'discontinued') continue;
+    const qualityBadge = item.quality_label ? ` *(${item.quality_label})*` : '';
     const statusBadge = item.status === 'out_of_stock' ? ' *(Out of Stock)*' : '';
     const mats = fmtBlock('Materials', parseResourceJson(item.mats_prim_json));
     const fees = fmtBlock('Fees', parseResourceJson(item.fees_prim_json));
-    lines.push(`**${item.name}**${statusBadge}\n${mats}\n${fees}`);
+    lines.push(`**${item.name}**${qualityBadge}${statusBadge}\n${mats}\n${fees}`);
   }
 
   for (const bundle of bundles) {

@@ -279,7 +279,7 @@ export function openEditItemPanel(item: ItemRow): Response {
       itemId: item.id,
       name: item.name,
       hasQuality: item.quality_mode === 'dual',
-      qualityLabel: item.quality_mode === 'dual' ? 'Yes' : '',
+      qualityLabel: item.quality_label ?? (item.quality_mode === 'dual' ? 'Yes' : ''),
       status: item.status,
       mats: parseResourceJson(item.mats_prim_json),
       fees: parseResourceJson(item.fees_prim_json),
@@ -778,12 +778,17 @@ export async function handleItemPanelComponent(
       return ephemeralReply('Please add at least one **Fee** before saving (or tap **Cancel**).');
     }
     const qualityMode: QualityMode = draft.hasQuality ? 'dual' : 'single';
+    const qualityLabel =
+      draft.hasQuality && draft.qualityLabel && draft.qualityLabel !== 'Yes'
+        ? draft.qualityLabel.trim()
+        : null;
     if (draft.mode === 'edit' && draft.itemId) {
       const existing = await getItemById(env.DB, guildId, shop.id, draft.itemId);
       if (!existing) return ephemeralReply('Item not found.');
       await updateItem(env.DB, guildId, shop.id, draft.itemId, {
         name: draft.name.trim(),
         quality_mode: qualityMode,
+        quality_label: qualityLabel,
         status: draft.status,
         mats_prim_json: JSON.stringify(draft.mats),
         fees_prim_json: JSON.stringify(draft.fees),
@@ -808,6 +813,7 @@ export async function handleItemPanelComponent(
       item_key: `${slugifyKey(draft.name)}_${Math.random().toString(36).slice(2, 6)}`,
       name: draft.name.trim(),
       quality_mode: qualityMode,
+      quality_label: qualityLabel,
       status: draft.status,
       mats_prim_json: JSON.stringify(draft.mats),
       fees_prim_json: JSON.stringify(draft.fees),
